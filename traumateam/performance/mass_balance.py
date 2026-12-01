@@ -53,8 +53,13 @@ def get_fuel_arm(fuel_kg: float, fuel_system: FuelSystemSpec) -> Tuple[float, fl
     long_arms = [p.arm_long_mm for p in arms]
     lat_arms = [p.arm_lat_mm for p in arms]
 
-    # Interpolate piecewise
-    clamped_fuel = max(0.0, min(fuel_kg, fuel_system.usable_fuel_capacity_kg))
+    # Interpolate piecewise (supports aux fuel tank range when present in schedule)
+    max_arm_cap = max(
+        fuel_system.usable_fuel_capacity_kg,
+        fuel_system.aux_usable_fuel_capacity_kg or 0.0,
+        fuels[-1],
+    )
+    clamped_fuel = max(0.0, min(fuel_kg, max_arm_cap))
     arm_long = float(np.interp(clamped_fuel, fuels, long_arms))
     arm_lat = float(np.interp(clamped_fuel, fuels, lat_arms))
     return arm_long, arm_lat

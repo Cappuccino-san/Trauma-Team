@@ -184,6 +184,19 @@ pub const METERS_TO_NM: f64 = 1.0 / NM_TO_METERS;
 pub const NM_TO_FEET: f64 = NM_TO_METERS * METERS_TO_FEET;
 pub const SM_TO_FEET: f64 = 5280.0;
 pub const SM_TO_NM: f64 = SM_TO_FEET / NM_TO_FEET;
+pub const NM_TO_SM: f64 = NM_TO_FEET / SM_TO_FEET;
+
+/// Converts statute miles (SM) to nautical miles (NM).
+#[inline(always)]
+pub fn sm_to_nm(statute_miles: f64) -> f64 {
+    statute_miles * SM_TO_NM
+}
+
+/// Converts nautical miles (NM) to statute miles (SM).
+#[inline(always)]
+pub fn nm_to_sm(nautical_miles: f64) -> f64 {
+    nautical_miles * NM_TO_SM
+}
 pub const STD_SEA_LEVEL_PRESSURE_HPA: f64 = 1013.25;
 pub const STD_SEA_LEVEL_PRESSURE_INHG: f64 = 29.92126;
 pub const INHG_TO_HPA: f64 = 33.863886666667;

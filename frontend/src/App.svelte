@@ -3,6 +3,7 @@
   import ConnectionHeader from './lib/components/ConnectionHeader.svelte';
   import VerdictBanner from './lib/components/VerdictBanner.svelte';
   import MissionLegStrip from './lib/components/MissionLegStrip.svelte';
+  import ForeFlightIntakeStrip from './lib/components/ForeFlightIntakeStrip.svelte';
   import CorridorControlPanel from './lib/components/CorridorControlPanel.svelte';
   import StationWeatherGrid from './lib/components/StationWeatherGrid.svelte';
   import HazardAndTracePanel from './lib/components/HazardAndTracePanel.svelte';
@@ -77,6 +78,7 @@
   <div class="verdict-strip">
     <VerdictBanner />
     <MissionLegStrip />
+    <ForeFlightIntakeStrip />
   </div>
 
   <!-- Structured 12-Column Avionics Grid (Sequential 01 -> 05) -->

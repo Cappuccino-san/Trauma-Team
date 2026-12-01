@@ -16,6 +16,7 @@ import {
 } from '../stores/kinematics';
 import { evaluateLocalMissionKinematics } from '../rfmPhysics';
 import { computeCorridorDistanceNm } from '../stations';
+import { fahrenheitToCelsius, gallonsToJetAKg, LBS_TO_KG } from '../stores/units';
 
 export const activeScenarioKey = writable<string | null>('NOMINAL_GO');
 
@@ -510,6 +511,44 @@ export const FIXTURE_SCENARIOS: Record<string, ComplianceReport> = {
       '[RULE] FAA Part 135 HAA Safety Directive: Flight into active convective SIGMET prohibited',
       '[VERDICT] DISQUALIFIED (Corridor blocked by severe convective weather)'
     ]
+  },
+
+  EMPLOYER_EC135_HELI_MATH: {
+    is_compliant: false,
+    verdict: 'NO-GO',
+    limiting_factor: 'FUEL_TANK_CAPACITY_EXCEEDED',
+    worst_ceiling_ft: 25000,
+    worst_visibility_sm: 10.0,
+    min_required_ceiling_ft: 800,
+    min_required_vis_sm: 2.0,
+    ceiling_margin_ft: 24200,
+    vis_margin_sm: 8.0,
+    legal_rule_applied: 'EC135 P2+ Usable Fuel (179.9 gal STD) + 14 CFR § 135.267 Duty (14.05 / 14.0 HR)',
+    explanation:
+      'NO-GO (DUAL LIMIT): 187 US gal (567.3 kg @ 65°F) exceeds EC135 P2+ standard 179.9 gal usable tank (+7.1 gal; enable Aux Tank or defuel) AND in NM mode (204 NM @ 110 KT + 10m loiter + 68m cold load/unload) projected duty is 14.05 hr > 14.00 hr (14 CFR § 135.267). Toggle NM/SM or Aux Tank in the ForeFlight Intake Strip below.',
+    station_reports: [
+      {
+        station_id: 'KAPA',
+        is_compliant: true,
+        actual_ceiling_ft: 25000,
+        required_ceiling_ft: 800,
+        ceiling_margin_ft: 24200,
+        actual_vis_sm: 10,
+        required_vis_sm: 2,
+        vis_margin_sm: 8,
+        category: 'VFR',
+        explanation: 'ASSUMED VFR / QNH 29.92" / 0 KT WIND / LZ 2,500 FT @ 65°F (18.3°C)'
+      }
+    ],
+    active_hazards: [],
+    evaluation_time_utc: '2026-12-01T18:00:00Z',
+    audit_trace: [
+      '[BENCHMARK] Employer "Heli Math" Vector — Airbus EC135 P2+ (PW206B2), MTOW 2,910 kg',
+      '[FUEL] 187.0 US gal @ 65°F (18.3°C) = 567.3 kg (1,251 lbs) > 547.5 kg (179.9 gal) STD tank -> FUEL_TANK_CAPACITY_EXCEEDED',
+      '[DUTY §135.267 NM] 10.90h + 111.3m flight (204 NM @ 110 KT) + 10m loiters + 68m cold load/unload = 14.05h > 14.00h -> FAR_135_267_CREW_DUTY_EXCEEDED',
+      '[DUTY §135.267 SM] If 204 SM (177.3 NM): 10.90h + 96.7m + 10m + 68m = 13.81h (11.3m margin -> CAUTION)',
+      '[ASSUMED] Tail BEW (1,925 kg), Empty CG (4,335 mm), QNH (29.92"), Winds (0 kt), VFR 20-min reserve'
+    ]
   }
 };
 
@@ -609,6 +648,45 @@ export const SCENARIO_KINEMATICS_PRESETS: Record<string, KinematicsPreset> = {
     headwindKts: 20,
     legDistanceNm: 105.5,
     isIfr: false
+  },
+  EMPLOYER_EC135_HELI_MATH: {
+    airframe: 'Airbus EC135 P2+ (PW206B2)',
+    fieldElevFt: 2500,
+    oatC: fahrenheitToCelsius(65),
+    qnhInHg: 29.92,
+    fuelKg: gallonsToJetAKg(187, fahrenheitToCelsius(65)),
+    payloadKg: 290 * LBS_TO_KG,
+    crewKg: 436 * LBS_TO_KG,
+    crewBaseKg: 436 * LBS_TO_KG,
+    crewAndLitterKg: (436 + 290) * LBS_TO_KG,
+    specialtyGearKg: 0,
+    sceneHoverMinutes: 5,
+    headwindKts: 0,
+    legDistanceNm: 204,
+    isIfr: false,
+    multiLegMode: true,
+    distanceUnit: 'NM',
+    fuelInputUnit: 'GAL',
+    tempInputUnit: 'F',
+    leg1Distance: 95,
+    leg2Distance: 67,
+    leg3Distance: 42,
+    maxAllowableSpeedKts: 110,
+    lzLoiterMin: 5,
+    coldLoadRestartMin: 38,
+    hospitalLoiterMin: 5,
+    coldUnloadRestartMin: 30,
+    baseStartupMin: 0,
+    baseShutdownMin: 0,
+    patientWeightKg: 290 * LBS_TO_KG,
+    crewDutyElapsedHr: 10.9,
+    maxDutyHr: 14.0,
+    auxFuelTankInstalled: false,
+    strictMissingDataMode: false,
+    hasExplicitEmptyWeight: false,
+    hasExplicitEmptyCg: false,
+    hasExplicitAltimeter: false,
+    hasExplicitWinds: false
   }
 };
 
@@ -686,7 +764,9 @@ export function loadSimulationScenario(
   if (kinPreset) {
     const syncedPreset: KinematicsPreset = {
       ...kinPreset,
-      legDistanceNm: computeCorridorDistanceNm(resolvedCorridor)
+      legDistanceNm: kinPreset.multiLegMode
+        ? kinPreset.legDistanceNm
+        : computeCorridorDistanceNm(resolvedCorridor)
     };
     kinematicsPresetStore.set(syncedPreset);
     latestKinematics.set(evaluateLocalMissionKinematics(syncedPreset));

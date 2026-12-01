@@ -114,6 +114,7 @@ pub fn get_bell429_rfm_spec() -> RFMAirframeSpec {
 
     let fuel_system = FuelSystemSpec {
         usable_fuel_capacity: Kilograms::new(590.0),
+        aux_usable_fuel_capacity: None,
         unusable_fuel: Kilograms::new(6.0),
         tank_arms: fuel_arms,
         default_arm_long: Millimeters::new(3350.0),

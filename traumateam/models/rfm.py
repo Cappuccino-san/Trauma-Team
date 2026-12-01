@@ -20,6 +20,7 @@ class VariableFuelArmPoint(BaseModel):
 
 class FuelSystemSpec(BaseModel):
     usable_fuel_capacity_kg: float
+    aux_usable_fuel_capacity_kg: Optional[float] = None
     unusable_fuel_kg: float
     tank_arms: List[VariableFuelArmPoint] = Field(
         default_factory=list,
@@ -27,6 +28,11 @@ class FuelSystemSpec(BaseModel):
     )
     default_arm_long_mm: float
     default_arm_lat_mm: float
+
+    def effective_usable_capacity_kg(self, aux_tank_installed: bool = False) -> float:
+        if aux_tank_installed and self.aux_usable_fuel_capacity_kg is not None:
+            return self.aux_usable_fuel_capacity_kg
+        return self.usable_fuel_capacity_kg
 
 class CGEnvelopePoint(BaseModel):
     gross_weight_kg: float

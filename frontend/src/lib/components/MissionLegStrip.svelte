@@ -91,6 +91,24 @@
         </span>
       </span>
     </div>
+
+    {#if $latestKinematics.projected_duty_hr !== undefined}
+      <div
+        class="m-cell"
+        class:res-breach={($latestKinematics.projected_duty_hr ?? 0) > ($latestKinematics.max_duty_hr ?? 14) + 1e-6}
+        class:res-tight={($latestKinematics.projected_duty_hr ?? 0) <= ($latestKinematics.max_duty_hr ?? 14) + 1e-6 && ($latestKinematics.duty_margin_min ?? 999) < 30}
+        class:res-nominal={($latestKinematics.duty_margin_min ?? 999) >= 30}
+        data-testid="mission-duty-summary"
+      >
+        <span class="m-label">14 CFR § 135.267 DUTY</span>
+        <span class="m-val">
+          {($latestKinematics.projected_duty_hr ?? 0).toFixed(2)} / {($latestKinematics.max_duty_hr ?? 14).toFixed(1)} HR
+          <span class="m-sub">
+            ({($latestKinematics.duty_margin_min ?? 0) >= 0 ? '+' : ''}{($latestKinematics.duty_margin_min ?? 0).toFixed(1)}m)
+          </span>
+        </span>
+      </div>
+    {/if}
   </div>
 </section>
 

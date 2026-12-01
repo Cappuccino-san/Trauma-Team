@@ -21,6 +21,7 @@ var (
 	procComputeAtmosphere      *syscall.LazyProc
 	procEvalMassBalance        *syscall.LazyProc
 	procEvalMissionKinematics  *syscall.LazyProc
+	procEvalHemsMission        *syscall.LazyProc
 )
 
 func initRustCDylib() error {
@@ -47,6 +48,7 @@ func initRustCDylib() error {
 		procComputeAtmosphere = rfmDLL.NewProc("traumateam_compute_atmosphere_ffi")
 		procEvalMassBalance = rfmDLL.NewProc("traumateam_eval_mass_balance_ffi")
 		procEvalMissionKinematics = rfmDLL.NewProc("traumateam_eval_mission_kinematics_ffi")
+		procEvalHemsMission = rfmDLL.NewProc("traumateam_eval_hems_mission_ffi")
 	})
 	return dllErr
 }
@@ -197,4 +199,32 @@ func EvaluateMissionKinematics(req MissionKinematicsRequest) (*MissionKinematics
 	}
 
 	return parseKinematicsResult(req.Airframe, cOut), nil
+}
+
+// EvaluateHemsMission invokes `traumateam_eval_hems_mission_ffi` via the Rust cdylib (`traumateam_rfm.dll`).
+func EvaluateHemsMission(req HemsMissionRequest) (*HemsMissionEvaluation, error) {
+	if err := initRustCDylib(); err != nil {
+		return nil, err
+	}
+
+	cIn := buildCFfiHemsInput(req)
+	cPayloads := marshalCPayloads(req.Payloads)
+	var payloadsPtr uintptr
+	if len(cPayloads) > 0 {
+		payloadsPtr = uintptr(unsafe.Pointer(&cPayloads[0]))
+	}
+
+	var cOut cFfiHemsMissionResult
+	r1, _, _ := procEvalHemsMission.Call(
+		uintptr(unsafe.Pointer(&cIn)),
+		payloadsPtr,
+		uintptr(len(cPayloads)),
+		uintptr(unsafe.Pointer(&cOut)),
+	)
+	rc := int32(r1)
+	if rc != 0 {
+		return nil, fmt.Errorf("traumateam_eval_hems_mission_ffi failed with status code %d", rc)
+	}
+
+	return parseHemsMissionResult(req.Airframe, cOut), nil
 }

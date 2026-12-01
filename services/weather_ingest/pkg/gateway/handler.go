@@ -100,8 +100,24 @@ func NewHandler(hub *Hub, weatherClient *noaa.WeatherFeedClient) http.Handler {
 		json.NewEncoder(w).Encode(report)
 	})
 
-	// 5. REST API: GET /api/v1/kinematics?station=KAPA
+	// 5. REST API: GET / POST /api/v1/kinematics
 	mux.HandleFunc("/api/v1/kinematics", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			var req kinematics.HemsMissionRequest
+			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+				http.Error(w, "invalid JSON body: "+err.Error(), http.StatusBadRequest)
+				return
+			}
+			eval, err := kinematics.EvaluateHemsMission(req)
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusBadRequest)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			json.NewEncoder(w).Encode(eval)
+			return
+		}
+
 		station := r.URL.Query().Get("station")
 		if station == "" {
 			station = "KAPA"

@@ -5,8 +5,9 @@
 //! the certified Rotorcraft Flight Manual (RFM) interpolators, mass-and-balance solver, and
 //! atmospheric/wind-triangle physics natively with zero heap allocations on the hot path.
 
-use crate::airframes::{get_bell429_rfm_spec, get_h145_rfm_spec};
+use crate::airframes::{get_bell429_rfm_spec, get_ec135p2plus_rfm_spec, get_h145_rfm_spec};
 use crate::mass_balance::compute_mass_and_balance;
+use crate::mission::{evaluate_hems_mission, HemsMissionInput, HemsPhaseState};
 use crate::rfm::{DispatchVerdict, LimitingFactor, PayloadItem, RFMAirframeSpec, StationId};
 use crate::units::{
     Celsius, Feet, Kilograms, FEET_TO_METERS, METERS_TO_FEET, STD_SEA_LEVEL_PRESSURE_HPA,
@@ -17,12 +18,14 @@ use std::sync::OnceLock;
 // Cached singleton airframe specifications to guarantee zero heap allocation per FFI call.
 static H145_SPEC: OnceLock<RFMAirframeSpec> = OnceLock::new();
 static BELL429_SPEC: OnceLock<RFMAirframeSpec> = OnceLock::new();
+static EC135P2PLUS_SPEC: OnceLock<RFMAirframeSpec> = OnceLock::new();
 
 #[inline]
 fn airframe_spec(airframe_id: u32) -> Option<&'static RFMAirframeSpec> {
     match airframe_id {
         0 => Some(H145_SPEC.get_or_init(get_h145_rfm_spec)),
         1 => Some(BELL429_SPEC.get_or_init(get_bell429_rfm_spec)),
+        2 => Some(EC135P2PLUS_SPEC.get_or_init(get_ec135p2plus_rfm_spec)),
         _ => None,
     }
 }
@@ -33,6 +36,7 @@ fn airframe_spec(airframe_id: u32) -> Option<&'static RFMAirframeSpec> {
 pub enum FfiAirframeId {
     AirbusH145 = 0,
     Bell429 = 1,
+    AirbusEc135P2Plus = 2,
 }
 
 /// FFI Station identifier discriminant matching `StationId`.
@@ -98,6 +102,9 @@ pub enum FfiLimitingFactorCode {
     SevereWeatherHazard = 14,
     TerrainObstacleClearanceViolation = 15,
     UnflyableWind = 16,
+    Far135_267CrewDutyExceeded = 17,
+    FuelTankCapacityExceeded = 18,
+    MissingRequiredAircraftData = 19,
     InvalidInputOrStation = 99,
 }
 
@@ -125,6 +132,9 @@ impl From<LimitingFactor> for FfiLimitingFactorCode {
                 Self::TerrainObstacleClearanceViolation
             }
             LimitingFactor::UnflyableWind => Self::UnflyableWind,
+            LimitingFactor::Far135_267CrewDutyExceeded => Self::Far135_267CrewDutyExceeded,
+            LimitingFactor::FuelTankCapacityExceeded => Self::FuelTankCapacityExceeded,
+            LimitingFactor::MissingRequiredAircraftData => Self::MissingRequiredAircraftData,
         }
     }
 }
@@ -732,6 +742,420 @@ unsafe fn eval_mission_kinematics_inner(
     };
 
     0
+}
+
+// -----------------------------------------------------------------------------
+// Additive Multi-Leg HEMS Mission C-ABI (Cold-Load, Speed Cap, 14 CFR § 135.267)
+// -----------------------------------------------------------------------------
+
+/// C-compatible multi-leg HEMS mission input structure marshaled from Go.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FfiHemsMissionInput {
+    pub airframe_id: u32,
+    pub aux_fuel_tank_installed: u8,
+    pub is_ifr_reserve: u8,
+    pub is_elevated_helipad: u8,
+    pub strict_missing_data_mode: u8,
+    pub has_explicit_empty_weight: u8,
+    pub has_explicit_empty_cg: u8,
+    pub has_explicit_altimeter: u8,
+    pub has_explicit_winds: u8,
+    pub _padding: u32,
+    pub base_elevation_ft: f64,
+    pub lz_elevation_ft: f64,
+    pub hospital_elevation_ft: f64,
+    pub altimeter_inhg: f64,
+    pub oat_celsius: f64,
+    pub wind_dir_deg: f64,
+    pub wind_speed_kts: f64,
+    pub true_course_deg: f64,
+    pub leg1_distance_nm: f64,
+    pub leg2_distance_nm: f64,
+    pub leg3_distance_nm: f64,
+    pub max_allowable_speed_kts: f64,
+    pub lz_loiter_min: f64,
+    pub cold_load_restart_min: f64,
+    pub hospital_loiter_min: f64,
+    pub cold_unload_restart_min: f64,
+    pub base_startup_min: f64,
+    pub base_shutdown_min: f64,
+    pub initial_fuel_kg: f64,
+    pub patient_weight_kg: f64,
+    pub crew_duty_elapsed_hr: f64,
+    pub max_duty_hr: f64,
+    pub override_empty_weight_kg: f64,
+    pub override_empty_cg_long_mm: f64,
+}
+
+/// C-compatible Mass & Balance point for a single mission phase (TO, LZ, Hospital, Base Landing).
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct FfiHemsPhaseCg {
+    pub gross_weight_kg: f64,
+    pub fuel_kg: f64,
+    pub cg_long_mm: f64,
+    pub cg_lat_mm: f64,
+    pub is_compliant: u8,
+    pub _padding: [u8; 7],
+}
+
+impl From<HemsPhaseState> for FfiHemsPhaseCg {
+    fn from(s: HemsPhaseState) -> Self {
+        Self {
+            gross_weight_kg: s.gross_weight_kg,
+            fuel_kg: s.fuel_kg,
+            cg_long_mm: s.cg_long_mm,
+            cg_lat_mm: s.cg_lat_mm,
+            is_compliant: u8::from(s.is_compliant),
+            _padding: [0; 7],
+        }
+    }
+}
+
+/// C-compatible output structure for full 3-transit / 7-phase HEMS mission evaluation.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FfiHemsMissionResult {
+    pub status_code: i32,
+    pub verdict_code: u32,
+    pub limiting_factor_code: u32,
+    pub violations_mask: u32,
+    pub is_feasible: u8,
+    pub is_wind_flyable: u8,
+    pub _padding: [u8; 6],
+    pub lz_pressure_altitude_ft: f64,
+    pub lz_density_altitude_ft: f64,
+    pub rfm_cruise_tas_kts: f64,
+    pub effective_tas_kts: f64,
+    pub groundspeed_kts: f64,
+    pub cruise_fuel_flow_kg_hr: f64,
+    pub total_distance_nm: f64,
+    pub leg1_ete_min: f64,
+    pub leg2_ete_min: f64,
+    pub leg3_ete_min: f64,
+    pub total_flight_time_min: f64,
+    pub total_ground_time_min: f64,
+    pub total_mission_time_min: f64,
+    pub projected_duty_hr: f64,
+    pub max_duty_hr: f64,
+    pub duty_margin_min: f64,
+    pub hot_load_savings_required_min: f64,
+    pub usable_fuel_capacity_kg: f64,
+    pub fuel_tank_excess_kg: f64,
+    pub total_fuel_burn_kg: f64,
+    pub restart_fuel_burn_kg: f64,
+    pub remaining_fuel_kg: f64,
+    pub required_reserve_fuel_kg: f64,
+    pub reserve_margin_kg: f64,
+    pub reserve_margin_min: f64,
+    pub max_ige_hover_weight_kg: f64,
+    pub max_oge_hover_weight_kg: f64,
+    pub max_oei_cat_a_weight_kg: f64,
+    pub lz_ige_margin_kg: f64,
+    pub lz_oge_margin_kg: f64,
+    pub hospital_oei_margin_kg: f64,
+    pub required_defuel_kg: f64,
+    pub phase_takeoff: FfiHemsPhaseCg,
+    pub phase_lz_departure: FfiHemsPhaseCg,
+    pub phase_hospital_departure: FfiHemsPhaseCg,
+    pub phase_base_landing: FfiHemsPhaseCg,
+    pub takeoff_mb: FfiMassBalanceResult,
+    pub lz_mb: FfiMassBalanceResult,
+}
+
+impl Default for FfiHemsMissionResult {
+    fn default() -> Self {
+        Self {
+            status_code: -1,
+            verdict_code: FfiVerdictCode::NoGo as u32,
+            limiting_factor_code: FfiLimitingFactorCode::InvalidInputOrStation as u32,
+            violations_mask: 0,
+            is_feasible: 0,
+            is_wind_flyable: 0,
+            _padding: [0; 6],
+            lz_pressure_altitude_ft: 0.0,
+            lz_density_altitude_ft: 0.0,
+            rfm_cruise_tas_kts: 0.0,
+            effective_tas_kts: 0.0,
+            groundspeed_kts: 0.0,
+            cruise_fuel_flow_kg_hr: 0.0,
+            total_distance_nm: 0.0,
+            leg1_ete_min: 0.0,
+            leg2_ete_min: 0.0,
+            leg3_ete_min: 0.0,
+            total_flight_time_min: 0.0,
+            total_ground_time_min: 0.0,
+            total_mission_time_min: 0.0,
+            projected_duty_hr: 0.0,
+            max_duty_hr: 14.0,
+            duty_margin_min: 0.0,
+            hot_load_savings_required_min: 0.0,
+            usable_fuel_capacity_kg: 0.0,
+            fuel_tank_excess_kg: 0.0,
+            total_fuel_burn_kg: 0.0,
+            restart_fuel_burn_kg: 0.0,
+            remaining_fuel_kg: 0.0,
+            required_reserve_fuel_kg: 0.0,
+            reserve_margin_kg: 0.0,
+            reserve_margin_min: 0.0,
+            max_ige_hover_weight_kg: 0.0,
+            max_oge_hover_weight_kg: 0.0,
+            max_oei_cat_a_weight_kg: 0.0,
+            lz_ige_margin_kg: 0.0,
+            lz_oge_margin_kg: 0.0,
+            hospital_oei_margin_kg: 0.0,
+            required_defuel_kg: 0.0,
+            phase_takeoff: FfiHemsPhaseCg::default(),
+            phase_lz_departure: FfiHemsPhaseCg::default(),
+            phase_hospital_departure: FfiHemsPhaseCg::default(),
+            phase_base_landing: FfiHemsPhaseCg::default(),
+            takeoff_mb: FfiMassBalanceResult::default(),
+            lz_mb: FfiMassBalanceResult::default(),
+        }
+    }
+}
+
+fn mb_snap_to_ffi(snap: &crate::mass_balance::MassBalanceSnapshot) -> FfiMassBalanceResult {
+    FfiMassBalanceResult {
+        status_code: 0,
+        limiting_factor_code: FfiLimitingFactorCode::from(snap.limiting_factor) as u32,
+        is_gw_compliant: u8::from(snap.is_gw_compliant),
+        is_long_cg_compliant: u8::from(snap.is_long_cg_compliant),
+        is_lat_cg_compliant: u8::from(snap.is_lat_cg_compliant),
+        is_overall_compliant: u8::from(snap.is_overall_compliant),
+        _padding: 0,
+        gross_weight_kg: snap.gross_weight.get(),
+        cg_long_mm: snap.cg_long.get(),
+        cg_lat_mm: snap.cg_lat.get(),
+        fwd_limit_mm: snap.fwd_limit.get(),
+        aft_limit_mm: snap.aft_limit.get(),
+        left_limit_mm: snap.left_limit.get(),
+        right_limit_mm: snap.right_limit.get(),
+        fwd_margin_mm: snap.fwd_margin.get(),
+        aft_margin_mm: snap.aft_margin.get(),
+        left_margin_mm: snap.left_margin.get(),
+        right_margin_mm: snap.right_margin.get(),
+    }
+}
+
+/// Evaluates a complete multi-leg HEMS mission (cold-load, speed cap, patient weight step-change,
+/// usable fuel tank limits, and 14 CFR § 135.267 crew duty compliance) via C ABI.
+///
+/// # Safety
+/// - `input_ptr` and `out_result` must be valid non-null pointers.
+/// - `payloads_ptr` may be null only if `payloads_len == 0`.
+#[no_mangle]
+pub unsafe extern "C" fn traumateam_eval_hems_mission_ffi(
+    input_ptr: *const FfiHemsMissionInput,
+    payloads_ptr: *const FfiPayloadItem,
+    payloads_len: usize,
+    out_result: *mut FfiHemsMissionResult,
+) -> i32 {
+    if out_result.is_null() {
+        return -1;
+    }
+    *out_result = FfiHemsMissionResult::default();
+    if input_ptr.is_null() {
+        (*out_result).status_code = -1;
+        return -1;
+    }
+
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        eval_hems_mission_inner(input_ptr, payloads_ptr, payloads_len, out_result)
+    })) {
+        Ok(rc) => rc,
+        Err(_) => {
+            *out_result = FfiHemsMissionResult::default();
+            (*out_result).status_code = -99;
+            -99
+        }
+    }
+}
+
+unsafe fn eval_hems_mission_inner(
+    input_ptr: *const FfiHemsMissionInput,
+    payloads_ptr: *const FfiPayloadItem,
+    payloads_len: usize,
+    out_result: *mut FfiHemsMissionResult,
+) -> i32 {
+    let inp = &*input_ptr;
+
+    let Some(spec) = airframe_spec(inp.airframe_id) else {
+        (*out_result).status_code = -2;
+        return -2;
+    };
+
+    // Strict finiteness & physical domain firewall
+    let floats_ok = inp.base_elevation_ft.is_finite()
+        && inp.lz_elevation_ft.is_finite()
+        && inp.hospital_elevation_ft.is_finite()
+        && inp.altimeter_inhg.is_finite()
+        && inp.altimeter_inhg > 0.0
+        && inp.oat_celsius.is_finite()
+        && inp.oat_celsius > -273.15
+        && inp.wind_dir_deg.is_finite()
+        && inp.wind_speed_kts.is_finite()
+        && inp.wind_speed_kts >= 0.0
+        && inp.true_course_deg.is_finite()
+        && inp.leg1_distance_nm.is_finite()
+        && inp.leg1_distance_nm >= 0.0
+        && inp.leg2_distance_nm.is_finite()
+        && inp.leg2_distance_nm >= 0.0
+        && inp.leg3_distance_nm.is_finite()
+        && inp.leg3_distance_nm >= 0.0
+        && inp.max_allowable_speed_kts.is_finite()
+        && inp.max_allowable_speed_kts >= 0.0
+        && inp.lz_loiter_min.is_finite()
+        && inp.lz_loiter_min >= 0.0
+        && inp.cold_load_restart_min.is_finite()
+        && inp.cold_load_restart_min >= 0.0
+        && inp.hospital_loiter_min.is_finite()
+        && inp.hospital_loiter_min >= 0.0
+        && inp.cold_unload_restart_min.is_finite()
+        && inp.cold_unload_restart_min >= 0.0
+        && inp.base_startup_min.is_finite()
+        && inp.base_startup_min >= 0.0
+        && inp.base_shutdown_min.is_finite()
+        && inp.base_shutdown_min >= 0.0
+        && inp.initial_fuel_kg.is_finite()
+        && inp.initial_fuel_kg >= 0.0
+        && inp.patient_weight_kg.is_finite()
+        && inp.patient_weight_kg >= 0.0
+        && inp.crew_duty_elapsed_hr.is_finite()
+        && inp.crew_duty_elapsed_hr >= 0.0
+        && inp.max_duty_hr.is_finite()
+        && inp.max_duty_hr >= 0.0
+        && inp.override_empty_weight_kg.is_finite()
+        && inp.override_empty_weight_kg >= 0.0
+        && inp.override_empty_cg_long_mm.is_finite()
+        && inp.override_empty_cg_long_mm >= 0.0;
+
+    if !floats_ok {
+        (*out_result).status_code = -8;
+        return -8;
+    }
+
+    if payloads_len > 0 && payloads_ptr.is_null() {
+        (*out_result).status_code = -4;
+        return -4;
+    }
+
+    let raw_slice = if payloads_len == 0 {
+        &[][..]
+    } else {
+        std::slice::from_raw_parts(payloads_ptr, payloads_len)
+    };
+
+    let mut items = Vec::with_capacity(raw_slice.len());
+    for p in raw_slice {
+        if !p.weight_kg.is_finite() || p.weight_kg < 0.0 {
+            (*out_result).status_code = -5;
+            return -5;
+        }
+        let Some(st_id) = FfiStationId::from_u32(p.station_id) else {
+            (*out_result).status_code = -6;
+            return -6;
+        };
+        items.push(PayloadItem::new(
+            "FFI_CREW_GEAR",
+            "FFI Payload",
+            st_id,
+            Kilograms::new(p.weight_kg),
+        ));
+    }
+
+    let mission_input = HemsMissionInput {
+        base_elevation_ft: inp.base_elevation_ft,
+        lz_elevation_ft: inp.lz_elevation_ft,
+        hospital_elevation_ft: inp.hospital_elevation_ft,
+        altimeter_inhg: inp.altimeter_inhg,
+        oat_celsius: inp.oat_celsius,
+        wind_dir_deg: inp.wind_dir_deg,
+        wind_speed_kts: inp.wind_speed_kts,
+        true_course_deg: inp.true_course_deg,
+        leg1_distance_nm: inp.leg1_distance_nm,
+        leg2_distance_nm: inp.leg2_distance_nm,
+        leg3_distance_nm: inp.leg3_distance_nm,
+        max_allowable_speed_kts: inp.max_allowable_speed_kts,
+        lz_loiter_min: inp.lz_loiter_min,
+        cold_load_restart_min: inp.cold_load_restart_min,
+        hospital_loiter_min: inp.hospital_loiter_min,
+        cold_unload_restart_min: inp.cold_unload_restart_min,
+        base_startup_min: inp.base_startup_min,
+        base_shutdown_min: inp.base_shutdown_min,
+        initial_fuel_kg: inp.initial_fuel_kg,
+        aux_fuel_tank_installed: inp.aux_fuel_tank_installed != 0,
+        patient_weight_kg: inp.patient_weight_kg,
+        crew_duty_elapsed_hr: inp.crew_duty_elapsed_hr,
+        max_duty_hr: inp.max_duty_hr,
+        is_ifr_reserve: inp.is_ifr_reserve != 0,
+        is_elevated_helipad: inp.is_elevated_helipad != 0,
+        strict_missing_data_mode: inp.strict_missing_data_mode != 0,
+        has_explicit_empty_weight: inp.has_explicit_empty_weight != 0,
+        has_explicit_empty_cg: inp.has_explicit_empty_cg != 0,
+        has_explicit_altimeter: inp.has_explicit_altimeter != 0,
+        has_explicit_winds: inp.has_explicit_winds != 0,
+        override_empty_weight_kg: inp.override_empty_weight_kg,
+        override_empty_cg_long_mm: inp.override_empty_cg_long_mm,
+    };
+
+    match evaluate_hems_mission(spec, &mission_input, &items) {
+        Ok(eval) => {
+            *out_result = FfiHemsMissionResult {
+                status_code: 0,
+                verdict_code: FfiVerdictCode::from(eval.verdict) as u32,
+                limiting_factor_code: FfiLimitingFactorCode::from(eval.limiting_factor) as u32,
+                violations_mask: eval.violations_mask,
+                is_feasible: u8::from(eval.is_feasible),
+                is_wind_flyable: u8::from(eval.is_wind_flyable),
+                _padding: [0; 6],
+                lz_pressure_altitude_ft: eval.lz_pressure_altitude_ft,
+                lz_density_altitude_ft: eval.lz_density_altitude_ft,
+                rfm_cruise_tas_kts: eval.rfm_cruise_tas_kts,
+                effective_tas_kts: eval.effective_tas_kts,
+                groundspeed_kts: eval.groundspeed_kts,
+                cruise_fuel_flow_kg_hr: eval.cruise_fuel_flow_kg_hr,
+                total_distance_nm: eval.total_distance_nm,
+                leg1_ete_min: eval.leg1_ete_min,
+                leg2_ete_min: eval.leg2_ete_min,
+                leg3_ete_min: eval.leg3_ete_min,
+                total_flight_time_min: eval.total_flight_time_min,
+                total_ground_time_min: eval.total_ground_time_min,
+                total_mission_time_min: eval.total_mission_time_min,
+                projected_duty_hr: eval.projected_duty_hr,
+                max_duty_hr: eval.max_duty_hr,
+                duty_margin_min: eval.duty_margin_min,
+                hot_load_savings_required_min: eval.hot_load_savings_required_min,
+                usable_fuel_capacity_kg: eval.usable_fuel_capacity_kg,
+                fuel_tank_excess_kg: eval.fuel_tank_excess_kg,
+                total_fuel_burn_kg: eval.total_fuel_burn_kg,
+                restart_fuel_burn_kg: eval.restart_fuel_burn_kg,
+                remaining_fuel_kg: eval.remaining_fuel_kg,
+                required_reserve_fuel_kg: eval.required_reserve_fuel_kg,
+                reserve_margin_kg: eval.reserve_margin_kg,
+                reserve_margin_min: eval.reserve_margin_min,
+                max_ige_hover_weight_kg: eval.max_ige_hover_weight_kg,
+                max_oge_hover_weight_kg: eval.max_oge_hover_weight_kg,
+                max_oei_cat_a_weight_kg: eval.max_oei_cat_a_weight_kg,
+                lz_ige_margin_kg: eval.lz_ige_margin_kg,
+                lz_oge_margin_kg: eval.lz_oge_margin_kg,
+                hospital_oei_margin_kg: eval.hospital_oei_margin_kg,
+                required_defuel_kg: eval.required_defuel_kg,
+                phase_takeoff: FfiHemsPhaseCg::from(eval.phase_takeoff),
+                phase_lz_departure: FfiHemsPhaseCg::from(eval.phase_lz_departure),
+                phase_hospital_departure: FfiHemsPhaseCg::from(eval.phase_hospital_departure),
+                phase_base_landing: FfiHemsPhaseCg::from(eval.phase_base_landing),
+                takeoff_mb: mb_snap_to_ffi(&eval.takeoff_mb),
+                lz_mb: mb_snap_to_ffi(&eval.lz_mb),
+            };
+            0
+        }
+        Err(_) => {
+            (*out_result).status_code = -7;
+            -7
+        }
+    }
 }
 
 #[cfg(test)]

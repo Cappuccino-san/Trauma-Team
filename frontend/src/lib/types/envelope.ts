@@ -89,7 +89,10 @@ export type LimitingFactor =
   | 'LATERAL_CG_RIGHT_EXCEEDED'
   | 'OGE_HOVER_SCENE_DEFICIT'
   | 'IGE_HOVER_DEFICIT'
-  | 'OEI_CAT_A_HELIPAD_DEFICIT';
+  | 'OEI_CAT_A_HELIPAD_DEFICIT'
+  | 'FAR_135_267_CREW_DUTY_EXCEEDED'
+  | 'FUEL_TANK_CAPACITY_EXCEEDED'
+  | 'MISSING_REQUIRED_AIRCRAFT_DATA';
 
 // -----------------------------------------------------------------------------
 // 3. Weather & Aeronautical Entities
@@ -270,6 +273,37 @@ export interface KinematicsParams {
     station_id: number;
     weight_kg: number;
   }>;
+  multi_leg_mode?: boolean;
+  distance_unit?: 'NM' | 'SM';
+  leg1_distance?: number;
+  leg2_distance?: number;
+  leg3_distance?: number;
+  max_allowable_speed_kts?: number;
+  lz_elevation_ft?: number;
+  hospital_elevation_ft?: number;
+  altimeter_inhg?: number;
+  oat_celsius?: number;
+  oat_fahrenheit?: number;
+  wind_dir_deg?: number;
+  wind_speed_kts?: number;
+  fuel_gallons?: number;
+  lz_loiter_min?: number;
+  cold_load_restart_min?: number;
+  hospital_loiter_min?: number;
+  cold_unload_restart_min?: number;
+  base_startup_min?: number;
+  base_shutdown_min?: number;
+  patient_weight_kg?: number;
+  crew_duty_elapsed_hr?: number;
+  max_duty_hr?: number;
+  aux_fuel_tank_installed?: boolean;
+  is_ifr_reserve?: boolean;
+  is_elevated_helipad?: boolean;
+  strict_missing_data_mode?: boolean;
+  has_explicit_empty_weight?: boolean;
+  has_explicit_empty_cg?: boolean;
+  has_explicit_altimeter?: boolean;
+  has_explicit_winds?: boolean;
 }
 
 export interface ClientParams {

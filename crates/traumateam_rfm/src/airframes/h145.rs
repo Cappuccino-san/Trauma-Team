@@ -152,6 +152,7 @@ pub fn get_h145_rfm_spec() -> RFMAirframeSpec {
 
     let fuel_system = FuelSystemSpec {
         usable_fuel_capacity: Kilograms::new(694.0),
+        aux_usable_fuel_capacity: None,
         unusable_fuel: Kilograms::new(9.0),
         tank_arms: fuel_arms,
         default_arm_long: Millimeters::new(4000.0),

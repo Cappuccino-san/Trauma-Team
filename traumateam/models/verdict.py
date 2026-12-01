@@ -28,6 +28,9 @@ class LimitingFactor(str, Enum):
     SEVERE_WEATHER_HAZARD = "SEVERE_WEATHER_HAZARD"
     TERRAIN_OBSTACLE_CLEARANCE_VIOLATION = "TERRAIN_OBSTACLE_CLEARANCE_VIOLATION"
     UNFLYABLE_WIND = "UNFLYABLE_WIND"
+    FAR_135_267_CREW_DUTY_EXCEEDED = "FAR_135_267_CREW_DUTY_EXCEEDED"
+    FUEL_TANK_CAPACITY_EXCEEDED = "FUEL_TANK_CAPACITY_EXCEEDED"
+    MISSING_REQUIRED_AIRCRAFT_DATA = "MISSING_REQUIRED_AIRCRAFT_DATA"
 
 class ComplianceMetric(BaseModel):
     name: str
@@ -75,6 +78,13 @@ class DispatchEvaluation(BaseModel):
     required_reserve_fuel_kg: float
     reserve_margin_kg: float
     reserve_margin_minutes: float
+    total_ground_time_min: float = 0.0
+    total_mission_time_min: float = 0.0
+    projected_duty_hr: float = 0.0
+    max_duty_hr: float = 14.0
+    duty_margin_min: float = 840.0
+    hot_load_savings_required_min: float = 0.0
+    fuel_tank_excess_kg: float = 0.0
     legs: List[MissionLegReport] = Field(default_factory=list)
     mitigation_actions: List[str] = Field(default_factory=list)
     audit_trace: List[str] = Field(default_factory=list)

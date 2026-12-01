@@ -8,16 +8,21 @@ from traumateam.models.weather import CorridorWeather, METARObservation, WindsAl
 from traumateam.models.verdict import DispatchEvaluation, DispatchVerdict
 from traumateam.performance.airframes.h145 import get_h145_rfm_spec
 from traumateam.performance.airframes.bell429 import get_bell429_rfm_spec
+from traumateam.performance.airframes.ec135p2plus import get_ec135p2plus_rfm_spec
 from traumateam.simulation.mission_integrator import MissionSimulationIntegrator
 
 class TraumaTeamDispatchEngine:
     """The core deterministic dispatch feasibility engine for Helicopter Emergency Medical Services (HEMS)."""
 
     def __init__(self):
+        ec135 = get_ec135p2plus_rfm_spec()
         self._fleet: Dict[str, RFMAirframeSpec] = {
             "H145": get_h145_rfm_spec(),
             "BK117-D2": get_h145_rfm_spec(),
             "BELL429": get_bell429_rfm_spec(),
+            "EC135": ec135,
+            "EC135P2+": ec135,
+            "EC135-P2+": ec135,
         }
 
     def register_airframe(self, key: str, spec: RFMAirframeSpec) -> None:

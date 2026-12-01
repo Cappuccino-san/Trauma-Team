@@ -45,6 +45,9 @@ class LegSpec(BaseModel):
     hover_oge_min: float = 0.0
     hover_ige_min: float = 0.0
     ground_idle_min: float = 0.0
+    loiter_min: float = 0.0
+    cold_ground_restart_min: float = 0.0
+    explicit_distance_nm: Optional[float] = None
     target_tas_kts: Optional[float] = None
 
 class MissionProfile(BaseModel):
@@ -58,3 +61,9 @@ class MissionProfile(BaseModel):
     is_mountainous: bool = False
     is_local_flying_area: bool = False
     nvg_or_htaws_equipped: bool = True
+    max_allowable_speed_kts: Optional[float] = None
+    crew_duty_elapsed_hr: float = 0.0
+    max_duty_hr: float = 14.0
+    aux_fuel_tank_installed: bool = False
+    strict_missing_data_mode: bool = False
+    missing_required_fields: List[str] = Field(default_factory=list)

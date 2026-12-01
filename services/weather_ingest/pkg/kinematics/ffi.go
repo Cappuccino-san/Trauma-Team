@@ -120,3 +120,31 @@ func EvaluateMissionKinematics(req MissionKinematicsRequest) (*MissionKinematics
 	raw := *(*cFfiPerformanceKinematicResult)(unsafe.Pointer(&cOut))
 	return parseKinematicsResult(req.Airframe, raw), nil
 }
+
+// EvaluateHemsMission invokes `traumateam_eval_hems_mission_ffi` via cgo to evaluate a full
+// multi-leg HEMS mission (cold-load/unload, ops speed cap, patient weight step-change, fuel tank
+// capacity, and 14 CFR § 135.267 crew duty compliance).
+func EvaluateHemsMission(req HemsMissionRequest) (*HemsMissionEvaluation, error) {
+	goIn := buildCFfiHemsInput(req)
+	cIn := *(*C.FfiHemsMissionInput)(unsafe.Pointer(&goIn))
+
+	cPayloads := marshalCPayloads(req.Payloads)
+	var payloadsPtr *C.FfiPayloadItem
+	if len(cPayloads) > 0 {
+		payloadsPtr = (*C.FfiPayloadItem)(unsafe.Pointer(&cPayloads[0]))
+	}
+
+	var cOut C.FfiHemsMissionResult
+	rc := C.traumateam_eval_hems_mission_ffi(
+		&cIn,
+		payloadsPtr,
+		C.size_t(len(cPayloads)),
+		&cOut,
+	)
+	if rc != 0 {
+		return nil, fmt.Errorf("traumateam_eval_hems_mission_ffi failed with status code %d", int(rc))
+	}
+
+	raw := *(*cFfiHemsMissionResult)(unsafe.Pointer(&cOut))
+	return parseHemsMissionResult(req.Airframe, raw), nil
+}

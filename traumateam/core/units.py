@@ -13,8 +13,15 @@ FEET_TO_METERS = 0.3048
 NM_TO_FEET = NM_TO_METERS * METERS_TO_FEET
 SM_TO_FEET = 5280.0
 SM_TO_NM = SM_TO_FEET / NM_TO_FEET
+NM_TO_SM = NM_TO_FEET / SM_TO_FEET
 INCHES_TO_MM = 25.4
 MM_TO_INCHES = 1.0 / INCHES_TO_MM
+
+def sm_to_nm(statute_miles: float) -> float:
+    return statute_miles * SM_TO_NM
+
+def nm_to_sm(nautical_miles: float) -> float:
+    return nautical_miles * NM_TO_SM
 
 # Mass
 LBS_TO_KG = 0.45359237

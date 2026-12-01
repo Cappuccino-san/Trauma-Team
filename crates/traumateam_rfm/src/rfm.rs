@@ -54,6 +54,9 @@ pub enum LimitingFactor {
     SevereWeatherHazard,
     TerrainObstacleClearanceViolation,
     UnflyableWind,
+    Far135_267CrewDutyExceeded,
+    FuelTankCapacityExceeded,
+    MissingRequiredAircraftData,
 }
 
 impl LimitingFactor {
@@ -76,6 +79,9 @@ impl LimitingFactor {
             Self::SevereWeatherHazard => "SEVERE_WEATHER_HAZARD",
             Self::TerrainObstacleClearanceViolation => "TERRAIN_OBSTACLE_CLEARANCE_VIOLATION",
             Self::UnflyableWind => "UNFLYABLE_WIND",
+            Self::Far135_267CrewDutyExceeded => "FAR_135_267_CREW_DUTY_EXCEEDED",
+            Self::FuelTankCapacityExceeded => "FUEL_TANK_CAPACITY_EXCEEDED",
+            Self::MissingRequiredAircraftData => "MISSING_REQUIRED_AIRCRAFT_DATA",
         }
     }
 }
@@ -228,6 +234,7 @@ pub struct VariableFuelArmPoint {
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct FuelSystemSpec {
     pub usable_fuel_capacity: Kilograms,
+    pub aux_usable_fuel_capacity: Option<Kilograms>,
     pub unusable_fuel: Kilograms,
     pub tank_arms: Vec<VariableFuelArmPoint>,
     pub default_arm_long: Millimeters,
@@ -235,6 +242,17 @@ pub struct FuelSystemSpec {
 }
 
 impl FuelSystemSpec {
+    /// Returns the effective usable fuel capacity in kg, accounting for auxiliary tank installation.
+    #[inline]
+    pub fn effective_usable_capacity(&self, aux_tank_installed: bool) -> Kilograms {
+        if aux_tank_installed {
+            self.aux_usable_fuel_capacity
+                .unwrap_or(self.usable_fuel_capacity)
+        } else {
+            self.usable_fuel_capacity
+        }
+    }
+
     /// Computes longitudinal and lateral arms for the current fuel quantity.
     /// Interpolates along the fuel depletion schedule with zero heap allocations.
     pub fn fuel_arm(&self, fuel: Kilograms) -> (Millimeters, Millimeters) {
@@ -246,7 +264,12 @@ impl FuelSystemSpec {
             return (self.tank_arms[0].arm_long, self.tank_arms[0].arm_lat);
         }
 
-        let clamped = fuel.get().clamp(0.0, self.usable_fuel_capacity.get());
+        let max_arm_mass = self
+            .aux_usable_fuel_capacity
+            .map(|k| k.get())
+            .unwrap_or(self.usable_fuel_capacity.get())
+            .max(self.tank_arms[n - 1].fuel_mass.get());
+        let clamped = fuel.get().clamp(0.0, max_arm_mass);
 
         if clamped.is_nan() || clamped <= self.tank_arms[0].fuel_mass.get() {
             return (self.tank_arms[0].arm_long, self.tank_arms[0].arm_lat);
@@ -519,6 +542,7 @@ mod tests {
 
         let fuel_spec = FuelSystemSpec {
             usable_fuel_capacity: Kilograms::new(500.0),
+            aux_usable_fuel_capacity: None,
             unusable_fuel: Kilograms::new(10.0),
             tank_arms: fuel_arms,
             default_arm_long: Millimeters::new(3920.0),
@@ -563,6 +587,7 @@ mod tests {
 
         let fuel_spec = FuelSystemSpec {
             usable_fuel_capacity: Kilograms::new(500.0),
+            aux_usable_fuel_capacity: None,
             unusable_fuel: Kilograms::new(10.0),
             tank_arms: fuel_arms,
             default_arm_long: Millimeters::new(3920.0),
@@ -577,6 +602,7 @@ mod tests {
         // Single-point fuel system
         let single_spec = FuelSystemSpec {
             usable_fuel_capacity: Kilograms::new(500.0),
+            aux_usable_fuel_capacity: None,
             unusable_fuel: Kilograms::new(10.0),
             tank_arms: vec![VariableFuelArmPoint {
                 fuel_mass: Kilograms::new(100.0),

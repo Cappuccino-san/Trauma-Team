@@ -13,7 +13,42 @@ export const KG_TO_LBS = 1.0 / LBS_TO_KG;
 export const INCHES_TO_MM = 25.4;
 export const MM_TO_INCHES = 1.0 / INCHES_TO_MM;
 export const JET_A_STD_DENSITY_KG_PER_L = 0.804;
+export const JET_A_THERMAL_EXPANSION_COEFF = 0.00095;
 export const US_GAL_TO_LITERS = 3.785411784;
+export const NM_TO_METERS = 1852.0;
+export const METERS_TO_FEET = 3.280839895013123;
+export const NM_TO_FEET = NM_TO_METERS * METERS_TO_FEET;
+export const SM_TO_FEET = 5280.0;
+export const SM_TO_NM = SM_TO_FEET / NM_TO_FEET;
+export const NM_TO_SM = NM_TO_FEET / SM_TO_FEET;
+
+export function smToNm(statuteMiles: number): number {
+  return statuteMiles * SM_TO_NM;
+}
+
+export function nmToSm(nauticalMiles: number): number {
+  return nauticalMiles * NM_TO_SM;
+}
+
+export function fahrenheitToCelsius(f: number): number {
+  return ((f - 32.0) * 5.0) / 9.0;
+}
+
+export function celsiusToFahrenheit(c: number): number {
+  return (c * 9.0) / 5.0 + 32.0;
+}
+
+export function jetADensityKgPerL(oatC = 15.0): number {
+  return JET_A_STD_DENSITY_KG_PER_L * (1.0 - JET_A_THERMAL_EXPANSION_COEFF * (oatC - 15.0));
+}
+
+export function gallonsToJetAKg(gallons: number, oatC = 15.0): number {
+  return gallons * US_GAL_TO_LITERS * jetADensityKgPerL(oatC);
+}
+
+export function jetAKgToGallons(kg: number, oatC = 15.0): number {
+  return kg / (US_GAL_TO_LITERS * jetADensityKgPerL(oatC));
+}
 
 export const unitSystem = writable<UnitSystem>('KG_MM');
 

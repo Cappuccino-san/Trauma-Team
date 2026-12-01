@@ -101,15 +101,41 @@ class MissionSimulationIntegrator:
         current_fuel_kg = mission.initial_fuel_kg
         total_distance_nm = 0.0
         total_flight_time_min = 0.0
+        total_ground_time_min = 0.0
         total_fuel_burn_kg = 0.0
 
-        # Initial fuel check against fuel capacity
-        if current_fuel_kg > self.airframe.fuel_system.usable_fuel_capacity_kg:
+        # 0. Strict Fail-Closed Missing Aircraft/Environmental Data Firewall
+        if mission.strict_missing_data_mode and mission.missing_required_fields:
+            missing_list = ", ".join(mission.missing_required_fields)
             overall_verdict = DispatchVerdict.NO_GO
-            primary_limiting_factor = LimitingFactor.MTOW_EXCEEDED
-            excess_fuel = current_fuel_kg - self.airframe.fuel_system.usable_fuel_capacity_kg
-            limiting_description = f"Fuel planned ({current_fuel_kg:.1f} kg) exceeds usable fuel capacity ({self.airframe.fuel_system.usable_fuel_capacity_kg:.1f} kg) by {excess_fuel:.1f} kg."
-            mitigation_actions.append(f"Defuel aircraft by at least {excess_fuel:.1f} kg.")
+            primary_limiting_factor = LimitingFactor.MISSING_REQUIRED_AIRCRAFT_DATA
+            limiting_description = (
+                f"FAIL-CLOSED: Required tail-specific or environmental parameters missing: {missing_list}."
+            )
+            audit_trace.append(limiting_description)
+            mitigation_actions.append(f"Provide verified dispatch inputs for: {missing_list}.")
+
+        # Initial fuel check against effective usable fuel capacity (Standard vs. Aux Tank)
+        effective_usable_cap_kg = self.airframe.fuel_system.effective_usable_capacity_kg(
+            mission.aux_fuel_tank_installed
+        )
+        fuel_tank_excess_kg = max(0.0, current_fuel_kg - effective_usable_cap_kg)
+        if fuel_tank_excess_kg > 1e-6:
+            if overall_verdict != DispatchVerdict.NO_GO:
+                overall_verdict = DispatchVerdict.NO_GO
+                primary_limiting_factor = LimitingFactor.FUEL_TANK_CAPACITY_EXCEEDED
+                limiting_description = (
+                    f"Fuel loaded ({current_fuel_kg:.1f} kg) exceeds usable tank capacity "
+                    f"({effective_usable_cap_kg:.1f} kg; aux_tank={mission.aux_fuel_tank_installed}) "
+                    f"by {fuel_tank_excess_kg:.1f} kg."
+                )
+            audit_trace.append(
+                f"FUEL_TANK_CAPACITY_EXCEEDED: {current_fuel_kg:.1f} kg > {effective_usable_cap_kg:.1f} kg "
+                f"(+{fuel_tank_excess_kg:.1f} kg)."
+            )
+            mitigation_actions.append(
+                f"Verify auxiliary fuel tank installation or defuel by at least {fuel_tank_excess_kg:.1f} kg."
+            )
 
         # Baseline mass & balance state in case mission.legs is empty
         mb_end = compute_mass_and_balance(
@@ -181,17 +207,22 @@ class MissionSimulationIntegrator:
             transit_time_hr = 0.0
 
             if leg.leg_type == LegType.TRANSIT:
-                leg_dist_nm = great_circle_distance_nm(leg.origin.geo_coord, leg.destination.geo_coord)
+                if leg.explicit_distance_nm is not None and leg.explicit_distance_nm >= 0.0:
+                    leg_dist_nm = float(leg.explicit_distance_nm)
+                else:
+                    leg_dist_nm = great_circle_distance_nm(leg.origin.geo_coord, leg.destination.geo_coord)
                 true_course = initial_bearing_deg(leg.origin.geo_coord, leg.destination.geo_coord)
                 
                 # Interpolate winds aloft at cruise altitude
                 wind_at_alt = interpolate_winds_aloft(leg.planned_cruise_altitude_msl_ft, weather.winds_aloft_profile)
                 
-                # True Airspeed from RFM tables
+                # True Airspeed from RFM tables, capped by operator speed ceiling if specified
                 if leg.target_tas_kts is not None:
                     tas_kts = leg.target_tas_kts
                 else:
                     tas_kts = self.rfm_engine.get_cruise_tas_knots(cruise_pa, ambient_temp_c, mb_start.gross_weight_kg)
+                if mission.max_allowable_speed_kts is not None and mission.max_allowable_speed_kts > 0.0:
+                    tas_kts = min(tas_kts, mission.max_allowable_speed_kts)
                 
                 # Solve wind triangle
                 wt = solve_wind_triangle(true_course, tas_kts, wind_at_alt)
@@ -224,23 +255,30 @@ class MissionSimulationIntegrator:
             transit_min = transit_time_hr * 60.0
             hover_oge_min = leg.hover_oge_min
             hover_ige_min = leg.hover_ige_min
+            loiter_min = leg.loiter_min
             ground_idle_min = leg.ground_idle_min
+            cold_ground_restart_min = leg.cold_ground_restart_min
 
-            # Startup fuel on Leg 0
+            # Startup fuel on Leg 0 OR discrete turbine restart fuel on cold-load/unload legs
             startup_fuel = self.airframe.startup_fuel_kg if leg.leg_type == LegType.STARTUP else 0.0
+            cold_restart_fuel = self.airframe.startup_fuel_kg if cold_ground_restart_min > 0.0 else 0.0
 
             leg_burn_kg = (
                 startup_fuel +
+                cold_restart_fuel +
                 (transit_min / 60.0) * cruise_ff +
                 (hover_oge_min / 60.0) * oge_ff +
                 (hover_ige_min / 60.0) * cruise_ff +
-                (ground_idle_min / 60.0) * loiter_ff
+                ((loiter_min + ground_idle_min) / 60.0) * loiter_ff
             )
 
-            total_leg_duration_min = transit_min + hover_oge_min + hover_ige_min + ground_idle_min
+            leg_flight_min = transit_min + hover_oge_min + hover_ige_min + loiter_min
+            leg_ground_min = ground_idle_min + cold_ground_restart_min
+            total_leg_duration_min = leg_flight_min + leg_ground_min
 
             total_distance_nm += leg_dist_nm
-            total_flight_time_min += total_leg_duration_min
+            total_flight_time_min += leg_flight_min + ground_idle_min
+            total_ground_time_min += cold_ground_restart_min
             total_fuel_burn_kg += leg_burn_kg
             current_fuel_kg = current_fuel_kg - leg_burn_kg
             physical_fuel_kg = max(0.0, current_fuel_kg)
@@ -401,8 +439,49 @@ class MissionSimulationIntegrator:
                 limiting_description = reserve_eval.detail_message
             mitigation_actions.append("Consider precautionary fuel top-off before launch to maintain 30-minute company safety reserve.")
 
+        # 4. Crew Duty-Time Compliance (14 CFR § 135.267 — 14.0 hr statutory duty cap)
+        total_mission_time_min = total_flight_time_min + total_ground_time_min
+        max_duty_hr = mission.max_duty_hr if mission.max_duty_hr > 0.0 else 14.0
+        projected_duty_hr = mission.crew_duty_elapsed_hr + (total_mission_time_min / 60.0)
+        duty_margin_min = (max_duty_hr - projected_duty_hr) * 60.0
+        hot_load_savings_required_min = max(0.0, -duty_margin_min)
+
+        audit_trace.append(
+            f"\n--- 14 CFR § 135.267 Crew Duty Audit ---\n"
+            f"Elapsed: {mission.crew_duty_elapsed_hr:.2f} hr + Mission: {total_mission_time_min:.2f} min "
+            f"({total_mission_time_min / 60.0:.3f} hr) = Projected {projected_duty_hr:.3f} hr vs "
+            f"{max_duty_hr:.2f} hr limit (Margin: {duty_margin_min:+.1f} min)"
+        )
+
+        if projected_duty_hr > max_duty_hr + 1e-9:
+            duty_msg = (
+                f"14 CFR § 135.267 CREW DUTY EXCEEDED: Projected duty {projected_duty_hr:.2f} hr "
+                f"exceeds {max_duty_hr:.1f} hr statutory maximum by {hot_load_savings_required_min:.1f} min."
+            )
+            audit_trace.append(duty_msg)
+            if overall_verdict != DispatchVerdict.NO_GO:
+                overall_verdict = DispatchVerdict.NO_GO
+                primary_limiting_factor = LimitingFactor.FAR_135_267_CREW_DUTY_EXCEEDED
+                limiting_description = duty_msg
+            mitigation_actions.append(
+                f"Switch to hot-load/unload saving >= {math.ceil(hot_load_savings_required_min)} min or assign a fresh relief crew."
+            )
+        elif duty_margin_min < 30.0:
+            caution_msg = (
+                f"14 CFR § 135.267 DUTY CAUTION: Projected duty {projected_duty_hr:.2f} hr leaves only "
+                f"{duty_margin_min:.1f} min margin under {max_duty_hr:.1f} hr statutory limit."
+            )
+            audit_trace.append(caution_msg)
+            if overall_verdict == DispatchVerdict.GO:
+                overall_verdict = DispatchVerdict.CAUTION
+                primary_limiting_factor = LimitingFactor.NONE
+                limiting_description = caution_msg
+            mitigation_actions.append(
+                "Evaluate hot-load procedures or relief crew standby to protect 14 CFR § 135.267 duty margin."
+            )
+
         if overall_verdict == DispatchVerdict.GO:
-            limiting_description = "All FAR Part 135 Subpart L regulations, RFM hover ceilings, CG envelopes, and fuel reserves satisfied."
+            limiting_description = "All FAR Part 135 Subpart L regulations, RFM hover ceilings, CG envelopes, duty limits, and fuel reserves satisfied."
 
         return DispatchEvaluation(
             verdict=overall_verdict,
@@ -419,6 +498,13 @@ class MissionSimulationIntegrator:
             required_reserve_fuel_kg=reserve_eval.required_reserve_kg,
             reserve_margin_kg=reserve_eval.reserve_margin_kg,
             reserve_margin_minutes=reserve_eval.reserve_margin_min,
+            total_ground_time_min=total_ground_time_min,
+            total_mission_time_min=total_mission_time_min,
+            projected_duty_hr=projected_duty_hr,
+            max_duty_hr=max_duty_hr,
+            duty_margin_min=duty_margin_min,
+            hot_load_savings_required_min=hot_load_savings_required_min,
+            fuel_tank_excess_kg=fuel_tank_excess_kg,
             legs=legs_report,
             mitigation_actions=mitigation_actions,
             audit_trace=audit_trace,

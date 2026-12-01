@@ -25,7 +25,9 @@
   import {
     H145_SPEC,
     BELL429_SPEC,
+    EC135P2PLUS_SPEC,
     getAirframeSpec,
+    getAirframeFfiId,
     evaluateLocalMissionKinematics
   } from '../rfmPhysics';
 
@@ -47,9 +49,8 @@
   let appliedDefuelOffloadKg: number | null = null;
   let lastAppliedPreset: KinematicsPreset | null = null;
 
-  $: isH145 = ($latestKinematics.airframe || airframe).includes('H145');
   $: activeSpec = getAirframeSpec($latestKinematics.airframe || airframe);
-  $: maxFuelSliderKg = Math.round(activeSpec.usableFuelCapacityKg);
+  $: maxFuelSliderKg = Math.round(activeSpec.auxUsableFuelCapacityKg ?? activeSpec.usableFuelCapacityKg);
   $: mtowDisplay = activeSpec.mtowKg;
   $: isKinematicsCompliant = $isCgCompliant && $latestKinematics.is_feasible;
 
@@ -71,12 +72,11 @@
 
   $: svgGeo = (() => {
     const k = $latestKinematics;
-    const h145 = (k.airframe || airframe).includes('H145');
     const spec = getAirframeSpec(k.airframe || airframe);
-    const gwMinVal = h145 ? 1800 : 1700;
-    const gwMaxVal = h145 ? 3800 : 3300;
-    const longMinVal = h145 ? 3700 : 3050;
-    const longMaxVal = h145 ? 4250 : 3550;
+    const gwMinVal = spec.axisBounds.gwMin;
+    const gwMaxVal = spec.axisBounds.gwMax;
+    const longMinVal = spec.axisBounds.longMin;
+    const longMaxVal = spec.axisBounds.longMax;
 
     const fwdPath = spec.cgEnvelope.map(
       (p) => `${scaleX(p.fwd, longMinVal, longMaxVal).toFixed(1)},${scaleY(p.gw, gwMinVal, gwMaxVal).toFixed(1)}`
@@ -85,8 +85,8 @@
       .reverse()
       .map((p) => `${scaleX(p.aft, longMinVal, longMaxVal).toFixed(1)},${scaleY(p.gw, gwMinVal, gwMaxVal).toFixed(1)}`);
 
-    const toGw = k.mass_balance.gross_weight_kg || (h145 ? 2890 : 2620);
-    const toLong = k.mass_balance.cg_long_mm || (h145 ? 3864 : 3260);
+    const toGw = k.mass_balance.gross_weight_kg || spec.emptyWeightKg + 600;
+    const toLong = k.mass_balance.cg_long_mm || spec.emptyCgLongMm;
     const ldgGw = k.landing_gross_weight_kg ?? toGw;
     const ldgLong = k.landing_cg_long_mm ?? toLong;
 
@@ -94,6 +94,16 @@
     const curYVal = scaleY(toGw, gwMinVal, gwMaxVal);
     const ldgXVal = scaleX(ldgLong, longMinVal, longMaxVal);
     const ldgYVal = scaleY(ldgGw, gwMinVal, gwMaxVal);
+
+    const multiLegPoints =
+      k.phase_takeoff && k.phase_lz_departure && k.phase_hospital_departure && k.phase_base_landing
+        ? [
+            { label: 'TO', x: scaleX(k.phase_takeoff.cg_long_mm, longMinVal, longMaxVal), y: scaleY(k.phase_takeoff.gross_weight_kg, gwMinVal, gwMaxVal), color: '#00e676' },
+            { label: 'LZ+PT', x: scaleX(k.phase_lz_departure.cg_long_mm, longMinVal, longMaxVal), y: scaleY(k.phase_lz_departure.gross_weight_kg, gwMinVal, gwMaxVal), color: '#ffc400' },
+            { label: 'HOSP', x: scaleX(k.phase_hospital_departure.cg_long_mm, longMinVal, longMaxVal), y: scaleY(k.phase_hospital_departure.gross_weight_kg, gwMinVal, gwMaxVal), color: '#00e5ff' },
+            { label: 'BASE', x: scaleX(k.phase_base_landing.cg_long_mm, longMinVal, longMaxVal), y: scaleY(k.phase_base_landing.gross_weight_kg, gwMinVal, gwMaxVal), color: '#80d8ff' }
+          ]
+        : [];
 
     return {
       gwTicks: spec.axisBounds.gwTicks.map((gw) => ({ gw, y: scaleY(gw, gwMinVal, gwMaxVal) })),
@@ -104,6 +114,8 @@
       ldgX: ldgXVal,
       ldgY: ldgYVal,
       burnVectorLength: Math.hypot(ldgXVal - curXVal, ldgYVal - curYVal),
+      multiLegPoints,
+      multiLegPolyline: multiLegPoints.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' '),
       toGw,
       toLong
     };
@@ -112,8 +124,8 @@
   $: landingGwKg = $latestKinematics.landing_gross_weight_kg ?? $currentGrossWeight;
   $: landingCgLongMm = $latestKinematics.landing_cg_long_mm ?? $currentCgLong;
 
-  $: fwdLimitDisplay = $latestKinematics.mass_balance.fwd_limit_mm || (isH145 ? 3780 : 3120);
-  $: aftLimitDisplay = $latestKinematics.mass_balance.aft_limit_mm || (isH145 ? 4200 : 3480);
+  $: fwdLimitDisplay = $latestKinematics.mass_balance.fwd_limit_mm || activeSpec.cgEnvelope[0].fwd;
+  $: aftLimitDisplay = $latestKinematics.mass_balance.aft_limit_mm || activeSpec.cgEnvelope[0].aft;
   $: cgProgressPct = Math.max(
     0,
     Math.min(100, (($currentCgLong - fwdLimitDisplay) / (aftLimitDisplay - fwdLimitDisplay || 1)) * 100)
@@ -209,7 +221,9 @@
     const litterKg = Math.max(0, crewAndLitterKg - crewBaseKg);
     const derivedPayloadKg = litterKg + specialtyGearKg;
 
+    const multiLegBase = lastAppliedPreset?.multiLegMode ? lastAppliedPreset : {};
     const evaluated = evaluateLocalMissionKinematics({
+      ...multiLegBase,
       airframe,
       fieldElevFt,
       oatC,
@@ -223,7 +237,8 @@
       sceneHoverMinutes,
       headwindKts,
       legDistanceNm,
-      isIfr: isIfrMission
+      isIfr: isIfrMission,
+      ...(lastAppliedPreset?.multiLegMode ? { patientWeightKg: litterKg } : {})
     });
     latestKinematics.set(evaluated);
 
@@ -233,8 +248,8 @@
 
     // When connected to live Go/Rust C-FFI gateway outside deterministic fixtures, dispatch EVALUATE_KINEMATICS
     if ($connectionState === 'CONNECTED' && userDriven && $activeScenarioKey === null) {
-      const h145Selected = airframe.includes('H145');
-      const airframeId = h145Selected ? 0 : 1;
+      const airframeId = getAirframeFfiId(airframe);
+      const h145Selected = airframeId === 0;
       const effectiveCrewKg = Math.min(crewBaseKg, crewAndLitterKg);
       const pilotKg = effectiveCrewKg * 0.48;
       const attendantKg = effectiveCrewKg * 0.52;
@@ -267,7 +282,8 @@
   }
 
   function handleAirframeChange() {
-    const targetMax = Math.round((airframe.includes('H145') ? H145_SPEC : BELL429_SPEC).usableFuelCapacityKg);
+    const targetSpec = getAirframeSpec(airframe);
+    const targetMax = Math.round(targetSpec.auxUsableFuelCapacityKg ?? targetSpec.usableFuelCapacityKg);
     if (fuelKg > targetMax) {
       fuelKg = targetMax;
     }
@@ -303,7 +319,7 @@
   <div class="panel-header">
     <div class="flex items-center gap-2">
       <span>02 // ATMOSPHERE, LOADOUT &amp; CG ENVELOPE</span>
-      <span class="airframe-badge">{isH145 ? 'AIRBUS H145' : 'BELL 429'}</span>
+      <span class="airframe-badge">{activeSpec.shortLabel}</span>
     </div>
     <span class="cg-status" class:compliant={isKinematicsCompliant} class:violation={!isKinematicsCompliant}>
       {isKinematicsCompliant
@@ -330,6 +346,7 @@
         <select bind:value={airframe} on:change={handleAirframeChange} class="airframe-sel" aria-label="Airframe Selector">
           <option value="Airbus H145 (BK117 D-2)">H145 (D-2)</option>
           <option value="Bell 429 GlobalRanger">BELL 429</option>
+          <option value="Airbus EC135 P2+ (PW206B2)">EC135 P2+</option>
         </select>
       </div>
     </div>
@@ -390,8 +407,28 @@
           stroke-width="1.8"
         />
 
-        <!-- Takeoff -> Landing CG Burn Vector -->
-        {#if svgGeo.burnVectorLength > 2}
+        <!-- Multi-Leg 4-Point CG Trajectory (TO -> LZ+PT -> HOSP -> BASE) or 2-Point Burn Vector -->
+        {#if svgGeo.multiLegPoints.length === 4}
+          <polyline
+            points={svgGeo.multiLegPolyline}
+            fill="none"
+            stroke="#00e5ff"
+            stroke-width="1.8"
+            stroke-dasharray="3,2"
+            data-testid="cg-multileg-trajectory"
+          />
+          {#each svgGeo.multiLegPoints.slice(1) as pt}
+            <circle cx={pt.x} cy={pt.y} r="3.5" fill={pt.color} stroke="#05080c" stroke-width="1" />
+            <text
+              x={Math.min(WIDTH - 42, Math.max(PAD_X + 4, pt.x + 5))}
+              y={Math.min(HEIGHT - PAD_Y - 3, Math.max(PAD_Y + 10, pt.y + 4))}
+              class="axis-tick font-bold"
+              fill={pt.color}
+            >
+              {pt.label}
+            </text>
+          {/each}
+        {:else if svgGeo.burnVectorLength > 2}
           <line
             x1={svgGeo.curX}
             y1={svgGeo.curY}

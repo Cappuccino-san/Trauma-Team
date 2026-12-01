@@ -60,6 +60,41 @@ type KinematicsParams struct {
 		StationID uint32  `json:"station_id"`
 		WeightKg  float64 `json:"weight_kg"`
 	} `json:"payloads"`
+
+	// Extended Multi-Leg HEMS Mission Fields (EC135 P2+, Cold-Load, Speed Cap, 14 CFR § 135.267)
+	MultiLegMode           bool     `json:"multi_leg_mode,omitempty"`
+	DistanceUnit           string   `json:"distance_unit,omitempty"` // "NM" or "SM"
+	Leg1Distance           float64  `json:"leg1_distance,omitempty"`
+	Leg2Distance           float64  `json:"leg2_distance,omitempty"`
+	Leg3Distance           float64  `json:"leg3_distance,omitempty"`
+	MaxAllowableSpeedKts   float64  `json:"max_allowable_speed_kts,omitempty"`
+	LZElevationFt          float64  `json:"lz_elevation_ft,omitempty"`
+	HospitalElevationFt    float64  `json:"hospital_elevation_ft,omitempty"`
+	AltimeterInHg          float64  `json:"altimeter_inhg,omitempty"`
+	OATCelsius             *float64 `json:"oat_celsius,omitempty"`
+	OATFahrenheit          *float64 `json:"oat_fahrenheit,omitempty"`
+	WindDirDeg             *float64 `json:"wind_dir_deg,omitempty"`
+	WindSpeedKts           *float64 `json:"wind_speed_kts,omitempty"`
+	FuelGallons            float64  `json:"fuel_gallons,omitempty"`
+	LZLoiterMin            float64  `json:"lz_loiter_min,omitempty"`
+	ColdLoadRestartMin     float64  `json:"cold_load_restart_min,omitempty"`
+	HospitalLoiterMin      float64  `json:"hospital_loiter_min,omitempty"`
+	ColdUnloadRestartMin   float64  `json:"cold_unload_restart_min,omitempty"`
+	BaseStartupMin         float64  `json:"base_startup_min,omitempty"`
+	BaseShutdownMin        float64  `json:"base_shutdown_min,omitempty"`
+	PatientWeightKg        float64  `json:"patient_weight_kg,omitempty"`
+	CrewDutyElapsedHr      float64  `json:"crew_duty_elapsed_hr,omitempty"`
+	MaxDutyHr              float64  `json:"max_duty_hr,omitempty"`
+	AuxFuelTankInstalled   bool     `json:"aux_fuel_tank_installed,omitempty"`
+	IsIFRReserve           bool     `json:"is_ifr_reserve,omitempty"`
+	IsElevatedHelipad      bool     `json:"is_elevated_helipad,omitempty"`
+	StrictMissingDataMode  bool     `json:"strict_missing_data_mode,omitempty"`
+	HasExplicitEmptyWeight bool     `json:"has_explicit_empty_weight,omitempty"`
+	HasExplicitEmptyCG     bool     `json:"has_explicit_empty_cg,omitempty"`
+	HasExplicitAltimeter   bool     `json:"has_explicit_altimeter,omitempty"`
+	HasExplicitWinds       bool     `json:"has_explicit_winds,omitempty"`
+	OverrideEmptyWeightKg  float64  `json:"override_empty_weight_kg,omitempty"`
+	OverrideEmptyCGLongMM  float64  `json:"override_empty_cg_long_mm,omitempty"`
 }
 
 // ClientParams represents the polymorphic payload in client requests.

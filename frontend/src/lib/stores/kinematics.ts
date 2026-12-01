@@ -23,6 +23,15 @@ export interface MassBalanceEvaluation {
   right_margin_mm: number;
 }
 
+export interface HemsPhasePoint {
+  label: string;
+  gross_weight_kg: number;
+  fuel_kg: number;
+  cg_long_mm: number;
+  cg_lat_mm: number;
+  is_compliant: boolean;
+}
+
 /**
  * Full Mission Kinematics evaluation output returned by the Rust physics engine.
  */
@@ -41,6 +50,8 @@ export interface MissionKinematicsEvaluation {
   oge_margin_kg: number;
   oei_cat_a_margin_kg: number;
   cruise_tas_kts: number;
+  rfm_cruise_tas_kts?: number;
+  max_allowable_speed_kts?: number;
   cruise_fuel_flow_kg_hr: number;
   hover_oge_fuel_flow_kg_hr: number;
   loiter_fuel_flow_kg_hr: number;
@@ -77,6 +88,28 @@ export interface MissionKinematicsEvaluation {
   reserve_margin_minutes?: number;
   crew_and_litter_kg?: number;
   specialty_gear_kg?: number;
+  // Multi-leg HEMS, Cold-Load, Fuel Tank Capacity & 14 CFR § 135.267 Duty Extensions
+  multi_leg_mode?: boolean;
+  distance_unit?: 'NM' | 'SM';
+  leg1_ete_min?: number;
+  leg2_ete_min?: number;
+  leg3_ete_min?: number;
+  total_flight_time_min?: number;
+  total_ground_time_min?: number;
+  crew_duty_elapsed_hr?: number;
+  projected_duty_hr?: number;
+  max_duty_hr?: number;
+  duty_margin_min?: number;
+  hot_load_savings_required_min?: number;
+  usable_fuel_capacity_kg?: number;
+  fuel_tank_excess_kg?: number;
+  restart_fuel_burn_kg?: number;
+  active_violations?: string[];
+  assumed_parameters?: string[];
+  phase_takeoff?: HemsPhasePoint;
+  phase_lz_departure?: HemsPhasePoint;
+  phase_hospital_departure?: HemsPhasePoint;
+  phase_base_landing?: HemsPhasePoint;
 }
 
 export interface KinematicsPreset {
@@ -94,6 +127,30 @@ export interface KinematicsPreset {
   specialtyGearKg?: number;
   sceneHoverMinutes?: number;
   isIfr?: boolean;
+  // ForeFlight Multi-Leg HEMS & Duty Parameters
+  multiLegMode?: boolean;
+  distanceUnit?: 'NM' | 'SM';
+  fuelInputUnit?: 'GAL' | 'LBS' | 'KG';
+  tempInputUnit?: 'F' | 'C';
+  leg1Distance?: number;
+  leg2Distance?: number;
+  leg3Distance?: number;
+  maxAllowableSpeedKts?: number;
+  lzLoiterMin?: number;
+  coldLoadRestartMin?: number;
+  hospitalLoiterMin?: number;
+  coldUnloadRestartMin?: number;
+  baseStartupMin?: number;
+  baseShutdownMin?: number;
+  patientWeightKg?: number;
+  crewDutyElapsedHr?: number;
+  maxDutyHr?: number;
+  auxFuelTankInstalled?: boolean;
+  strictMissingDataMode?: boolean;
+  hasExplicitEmptyWeight?: boolean;
+  hasExplicitEmptyCg?: boolean;
+  hasExplicitAltimeter?: boolean;
+  hasExplicitWinds?: boolean;
 }
 
 export const defaultKinematics: MissionKinematicsEvaluation = {

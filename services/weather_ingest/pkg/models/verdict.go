@@ -32,6 +32,9 @@ const (
 	LimitUnflyableWind                 LimitingFactor = "UNFLYABLE_WIND"
 	LimitIFRAlternateMissing           LimitingFactor = "IFR_ALTERNATE_MISSING"
 	LimitNoWeatherWithin15NM           LimitingFactor = "NO_WEATHER_REPORTING_WITHIN_15NM"
+	LimitFAR135267CrewDutyExceeded     LimitingFactor = "FAR_135_267_CREW_DUTY_EXCEEDED"
+	LimitFuelTankCapacityExceeded      LimitingFactor = "FUEL_TANK_CAPACITY_EXCEEDED"
+	LimitMissingRequiredAircraftData   LimitingFactor = "MISSING_REQUIRED_AIRCRAFT_DATA"
 
 	// Backward-compatible aliases
 	LimitFAR135615CeilingBelowMinimums LimitingFactor = "FAR_135_615_CEILING_BELOW_MINIMUMS"

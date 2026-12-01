@@ -123,6 +123,16 @@
       </button>
       <button
         type="button"
+        class="efb-touch employer-preset-btn"
+        class:preset-active={$activeScenarioKey === 'EMPLOYER_EC135_HELI_MATH'}
+        data-testid="preset-employer-ec135"
+        on:click={() => loadSimulationScenario(wsRouter, 'EMPLOYER_EC135_HELI_MATH')}
+        title="Employer Ground-Truth Benchmark: Airbus EC135 P2+, 187 gal, 95/67/42 mi, 110 KT cap, 10.9 hr duty"
+      >
+        EMPLOYER CASE (EC135 P2+)
+      </button>
+      <button
+        type="button"
         class="efb-touch custom-preset-btn"
         on:click={onOpenCustomPreset}
         title="Upload custom weather/hazard JSON or build your own simulation preset"
@@ -314,5 +324,18 @@
   .highda-preset-btn:hover {
     background: var(--color-nogo);
     color: #fff;
+  }
+
+  .employer-preset-btn {
+    color: var(--color-caution);
+    border-color: rgba(255, 196, 0, 0.7);
+    background: rgba(255, 196, 0, 0.08);
+    font-weight: 800;
+  }
+
+  .employer-preset-btn.preset-active {
+    border-color: var(--color-caution);
+    box-shadow: inset 0 0 0 1px var(--color-caution);
+    background: rgba(255, 196, 0, 0.18);
   }
 </style>

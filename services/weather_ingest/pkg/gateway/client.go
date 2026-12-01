@@ -263,6 +263,94 @@ func (c *Client) handleEvaluateKinematics(req *ClientEnvelope) {
 		return
 	}
 
+	if kp := req.Params.Kinematics; kp != nil && (kp.MultiLegMode || kp.Leg1Distance > 0 || kp.Leg2Distance > 0 || kp.CrewDutyElapsedHr > 0 || kp.ColdLoadRestartMin > 0 || kp.MaxAllowableSpeedKts > 0) {
+		oatC := metar.TemperatureC
+		if kp.OATCelsius != nil {
+			oatC = *kp.OATCelsius
+		} else if kp.OATFahrenheit != nil {
+			oatC = kinematics.FahrenheitToCelsius(*kp.OATFahrenheit)
+		}
+		altInHg := metar.AltimeterInHg
+		if kp.AltimeterInHg > 10.0 {
+			altInHg = kp.AltimeterInHg
+		}
+		windDir := metar.WindDirDeg
+		if kp.WindDirDeg != nil {
+			windDir = *kp.WindDirDeg
+		}
+		windSpd := metar.WindSpeedKts
+		if kp.WindSpeedKts != nil {
+			windSpd = *kp.WindSpeedKts
+		}
+		payloads := make([]kinematics.PayloadStationInput, len(kp.Payloads))
+		for i, p := range kp.Payloads {
+			payloads[i] = kinematics.PayloadStationInput{
+				StationID: kinematics.StationID(p.StationID),
+				WeightKg:  p.WeightKg,
+			}
+		}
+		lzElev := kp.LZElevationFt
+		if lzElev == 0 {
+			lzElev = kp.StationElevationFt
+		}
+		hReq := kinematics.HemsMissionRequest{
+			Airframe:               kinematics.AirframeID(kp.AirframeID),
+			BaseElevationFt:        kp.StationElevationFt,
+			LZElevationFt:          lzElev,
+			HospitalElevationFt:    kp.HospitalElevationFt,
+			AltimeterInHg:          altInHg,
+			OATCelsius:             oatC,
+			WindDirDeg:             windDir,
+			WindSpeedKts:           windSpd,
+			TrueCourseDeg:          kp.TrueCourseDeg,
+			DistanceUnit:           kp.DistanceUnit,
+			Leg1Distance:           kp.Leg1Distance,
+			Leg2Distance:           kp.Leg2Distance,
+			Leg3Distance:           kp.Leg3Distance,
+			MaxAllowableSpeedKts:   kp.MaxAllowableSpeedKts,
+			LZLoiterMin:            kp.LZLoiterMin,
+			ColdLoadRestartMin:     kp.ColdLoadRestartMin,
+			HospitalLoiterMin:      kp.HospitalLoiterMin,
+			ColdUnloadRestartMin:   kp.ColdUnloadRestartMin,
+			BaseStartupMin:         kp.BaseStartupMin,
+			BaseShutdownMin:        kp.BaseShutdownMin,
+			InitialFuelKg:          kp.FuelWeightKg,
+			InitialFuelGal:         kp.FuelGallons,
+			AuxFuelTankInstalled:   kp.AuxFuelTankInstalled,
+			PatientWeightKg:        kp.PatientWeightKg,
+			CrewDutyElapsedHr:      kp.CrewDutyElapsedHr,
+			MaxDutyHr:              kp.MaxDutyHr,
+			IsIFRReserve:           kp.IsIFRReserve,
+			IsElevatedHelipad:      kp.IsElevatedHelipad,
+			StrictMissingDataMode:  kp.StrictMissingDataMode,
+			HasExplicitEmptyWeight: kp.HasExplicitEmptyWeight,
+			HasExplicitEmptyCG:     kp.HasExplicitEmptyCG,
+			HasExplicitAltimeter:   kp.HasExplicitAltimeter,
+			HasExplicitWinds:       kp.HasExplicitWinds,
+			OverrideEmptyWeightKg:  kp.OverrideEmptyWeightKg,
+			OverrideEmptyCGLongMM:  kp.OverrideEmptyCGLongMM,
+			Payloads:               payloads,
+		}
+		eval, err := kinematics.EvaluateHemsMission(hReq)
+		if err != nil {
+			c.sendError(req.RequestID, err.Error())
+			return
+		}
+		resp := ServerEnvelope{
+			Event:        EventKinematicsEvaluation,
+			RequestID:    req.RequestID,
+			TimestampUTC: time.Now().UTC().Format(time.RFC3339),
+			Seq:          c.hub.NextSeq(),
+			StationID:    stationID,
+			Payload:      eval,
+			Metadata: map[string]string{
+				"engine": "RUST_RFM_FFI_HEMS",
+			},
+		}
+		c.sendJSON(resp)
+		return
+	}
+
 	kReq := kinematics.MissionKinematicsRequest{
 		Airframe:           kinematics.AirframeAirbusH145,
 		StationElevationFt: 5885.0,
