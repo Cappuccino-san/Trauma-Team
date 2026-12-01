@@ -23,7 +23,7 @@
   let expanded = false;
   let lastPresetRef: KinematicsPreset | null = null;
 
-  // ForeFlight Mission Intake Controls (initialized to Employer EC135 P2+ defaults when activated)
+  // ForeFlight Mission Intake Controls (initialized to Real Test Case EC135 P2+ defaults when activated)
   let airframe = 'Airbus EC135 P2+ (PW206B2)';
   let distanceUnit: 'NM' | 'SM' = 'NM';
   let fuelInputUnit: 'GAL' | 'LBS' | 'KG' = 'GAL';

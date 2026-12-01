@@ -14,11 +14,20 @@ import {
   latestKinematics,
   type KinematicsPreset
 } from '../stores/kinematics';
-import { evaluateLocalMissionKinematics } from '../rfmPhysics';
+import { evaluateLocalMissionKinematics, getAirframeFfiId } from '../rfmPhysics';
 import { computeCorridorDistanceNm } from '../stations';
-import { fahrenheitToCelsius, gallonsToJetAKg, LBS_TO_KG } from '../stores/units';
+import {
+  celsiusToFahrenheit,
+  fahrenheitToCelsius,
+  gallonsToJetAKg,
+  jetAKgToGallons,
+  KG_TO_LBS,
+  LBS_TO_KG
+} from '../stores/units';
 
-export const activeScenarioKey = writable<string | null>('NOMINAL_GO');
+export type PresetScenarioKey = keyof typeof FIXTURE_SCENARIOS;
+
+export const activeScenarioKey = writable<string | null>('REAL_TEST_CASE_EC135');
 
 /**
  * Deterministic NOAA AWC & FAA 14 CFR Part 135 Subpart L Simulation Fixtures
@@ -513,7 +522,7 @@ export const FIXTURE_SCENARIOS: Record<string, ComplianceReport> = {
     ]
   },
 
-  EMPLOYER_EC135_HELI_MATH: {
+  REAL_TEST_CASE_EC135: {
     is_compliant: false,
     verdict: 'NO-GO',
     limiting_factor: 'FUEL_TANK_CAPACITY_EXCEEDED',
@@ -543,7 +552,7 @@ export const FIXTURE_SCENARIOS: Record<string, ComplianceReport> = {
     active_hazards: [],
     evaluation_time_utc: '2026-12-01T18:00:00Z',
     audit_trace: [
-      '[BENCHMARK] Employer "Heli Math" Vector — Airbus EC135 P2+ (PW206B2), MTOW 2,910 kg',
+      '[GOLDEN PRIORITY CASE] Real Test Case ("Heli Math") — Airbus EC135 P2+ (PW206B2), MTOW 2,910 kg',
       '[FUEL] 187.0 US gal @ 65°F (18.3°C) = 567.3 kg (1,251 lbs) > 547.5 kg (179.9 gal) STD tank -> FUEL_TANK_CAPACITY_EXCEEDED',
       '[DUTY §135.267 NM] 10.90h + 111.3m flight (204 NM @ 110 KT) + 10m loiters + 68m cold load/unload = 14.05h > 14.00h -> FAR_135_267_CREW_DUTY_EXCEEDED',
       '[DUTY §135.267 SM] If 204 SM (177.3 NM): 10.90h + 96.7m + 10m + 68m = 13.81h (11.3m margin -> CAUTION)',
@@ -649,7 +658,7 @@ export const SCENARIO_KINEMATICS_PRESETS: Record<string, KinematicsPreset> = {
     legDistanceNm: 105.5,
     isIfr: false
   },
-  EMPLOYER_EC135_HELI_MATH: {
+  REAL_TEST_CASE_EC135: {
     airframe: 'Airbus EC135 P2+ (PW206B2)',
     fieldElevFt: 2500,
     oatC: fahrenheitToCelsius(65),
@@ -690,6 +699,496 @@ export const SCENARIO_KINEMATICS_PRESETS: Record<string, KinematicsPreset> = {
   }
 };
 
+export interface SimPresetMeta {
+  key: PresetScenarioKey;
+  label: string;
+  shortTitle: string;
+  filename: string;
+  tooltip: string;
+  isGoldenPriority?: boolean;
+  variant?: 'gold' | 'danger' | 'default';
+  testId: string;
+}
+
+export const SIM_PRESET_CATALOG: SimPresetMeta[] = [
+  {
+    key: 'REAL_TEST_CASE_EC135',
+    label: 'REAL TEST CASE (EC135 P2+)',
+    shortTitle: 'Real Test Case — Airbus EC135 P2+ ("Heli Math")',
+    filename: 'real-test-case-ec135.json',
+    tooltip: 'Real Test Case (Golden Priority Reference): Airbus EC135 P2+, 187 gal, 95/67/42 mi, 110 KT cap, 10.9 hr duty',
+    isGoldenPriority: true,
+    variant: 'gold',
+    testId: 'preset-real-test-case'
+  },
+  {
+    key: 'NOMINAL_GO',
+    label: 'GO (KAPA-KLXV)',
+    shortTitle: 'Nominal Daylight Mountainous VFR (KAPA → KDEN → KLXV)',
+    filename: 'nominal-go-kapa-klxv.json',
+    tooltip: 'Nominal H145 daylight mountainous VFR corridor (KAPA-KDEN-KLXV)',
+    variant: 'default',
+    testId: 'preset-nominal-go'
+  },
+  {
+    key: 'HIGH_DA_KLXV',
+    label: 'HIGH-DA (KLXV)',
+    shortTitle: 'High Density Altitude OGE Hover Deficit (KLXV 13,781 ft DA)',
+    filename: 'high-da-klxv.json',
+    tooltip: 'Leadville KLXV 9,927 ft MSL @ 28°C OAT triggering OGE hover deficit & defuel trade-off',
+    variant: 'danger',
+    testId: 'preset-high-da'
+  },
+  {
+    key: 'MARGINAL_CAUTION',
+    label: 'MARGINAL (NVG)',
+    shortTitle: 'Marginal Night NVG Ceiling Buffer (KAPA → KDEN → KLXV)',
+    filename: 'marginal-nvg.json',
+    tooltip: 'Night mountainous NVG corridor with narrow +100 ft ceiling buffer',
+    variant: 'default',
+    testId: 'preset-marginal-nvg'
+  },
+  {
+    key: 'ASPEN_BELOW_MINIMUMS',
+    label: 'NO-GO (KASE IFR)',
+    shortTitle: 'Aspen Below § 135.609 VFR Minimums (900 ft OVC / 2 SM)',
+    filename: 'aspen-below-minimums.json',
+    tooltip: 'Destination KASE below 14 CFR § 135.609 VFR minimums (NO-GO)',
+    variant: 'default',
+    testId: 'preset-aspen-nogo'
+  },
+  {
+    key: 'IFR_TRANSITION_REQUIRED',
+    label: '§135.611 IFR',
+    shortTitle: 'Bell 429 Part 135.611 IFR Transition w/ Alternate (KASE)',
+    filename: 'far135-611-ifr.json',
+    tooltip: 'VFR below minimums at KASE with verified § 135.611 IFR certification & 30-min IFR reserve',
+    variant: 'default',
+    testId: 'preset-ifr-transition'
+  },
+  {
+    key: 'NEW_ENGLAND_SIGMET',
+    label: 'SIGMET (KBOS-KMHT-KPWM)',
+    shortTitle: 'Active Convective SIGMET 22E Corridor Disqualification',
+    filename: 'new-england-sigmet.json',
+    tooltip: 'New England corridor intersecting active Convective SIGMET 22E polygon',
+    variant: 'default',
+    testId: 'preset-new-england-sigmet'
+  }
+];
+
+export function getPresetMeta(key: PresetScenarioKey): SimPresetMeta {
+  return SIM_PRESET_CATALOG.find((p) => p.key === key) ?? SIM_PRESET_CATALOG[0];
+}
+
+export function getPresetCorridor(
+  scenarioKey: PresetScenarioKey
+): import('../types/envelope').CorridorParams {
+  if (scenarioKey === 'NEW_ENGLAND_SIGMET') {
+    return { departure: 'KBOS', intermediates: ['KMHT'], destination: 'KPWM' };
+  }
+  if (scenarioKey === 'HIGH_DA_KLXV') {
+    return { departure: 'KAPA', intermediates: [], destination: 'KLXV' };
+  }
+  if (scenarioKey === 'ASPEN_BELOW_MINIMUMS' || scenarioKey === 'IFR_TRANSITION_REQUIRED') {
+    return { departure: 'KAPA', intermediates: ['KLXV'], destination: 'KASE' };
+  }
+  if (scenarioKey === 'REAL_TEST_CASE_EC135') {
+    return { departure: 'KAPA', intermediates: [], destination: 'KAPA' };
+  }
+  return { departure: 'KAPA', intermediates: ['KDEN'], destination: 'KLXV' };
+}
+
+export function getPresetRegulatoryContext(
+  scenarioKey: PresetScenarioKey
+): import('../types/envelope').RegulatoryContextParams {
+  const base = structuredClone(defaultRegulatoryContext);
+  if (scenarioKey === 'MARGINAL_CAUTION' || scenarioKey === 'ASPEN_BELOW_MINIMUMS') {
+    return { ...base, is_day: false, is_ifr_certified: false };
+  }
+  if (scenarioKey === 'IFR_TRANSITION_REQUIRED') {
+    return { ...base, is_day: false, is_ifr_certified: true, has_ifr_alternate: true };
+  }
+  if (scenarioKey === 'NEW_ENGLAND_SIGMET' || scenarioKey === 'REAL_TEST_CASE_EC135') {
+    return { ...base, is_day: true, is_mountainous: false, is_local: true };
+  }
+  return base;
+}
+
+export interface CanonicalPresetIngestionDocument {
+  name: string;
+  preset_key: PresetScenarioKey;
+  is_golden_priority_case: boolean;
+  corridor: import('../types/envelope').CorridorParams;
+  regulatory_context: import('../types/envelope').RegulatoryContextParams;
+  kinematics: {
+    airframe: number;
+    airframe_name: string;
+    multi_leg_mode: boolean;
+    base_elevation_ft: number;
+    lz_elevation_ft: number;
+    hospital_elevation_ft: number;
+    altimeter_inhg: number;
+    oat_celsius: number;
+    oat_fahrenheit: number;
+    wind_dir_deg: number;
+    wind_speed_kts: number;
+    true_course_deg: number;
+    distance_unit: 'NM' | 'SM';
+    leg1_distance: number;
+    leg2_distance: number;
+    leg3_distance: number;
+    max_allowable_speed_kts: number;
+    lz_loiter_min: number;
+    cold_load_restart_min: number;
+    hospital_loiter_min: number;
+    cold_unload_restart_min: number;
+    base_startup_min: number;
+    base_shutdown_min: number;
+    initial_fuel_gal: number;
+    initial_fuel_kg: number;
+    aux_fuel_tank_installed: boolean;
+    crew_weight_lbs: number;
+    patient_weight_lbs: number;
+    patient_weight_kg: number;
+    specialty_gear_kg: number;
+    crew_duty_elapsed_hr: number;
+    max_duty_hr: number;
+    is_ifr_reserve: boolean;
+    strict_missing_data_mode: boolean;
+    payloads: Array<{ station_id: number; weight_kg: number }>;
+  };
+  stations: METAR[];
+  hazards: WeatherHazard[];
+  verdict: {
+    verdict: string;
+    limiting_factor: string;
+    legal_rule_applied: string;
+    worst_ceiling_ft: number;
+    worst_visibility_sm: number;
+    min_required_ceiling_ft: number;
+    min_required_vis_sm: number;
+    ceiling_margin_ft: number;
+    vis_margin_sm: number;
+    explanation: string;
+  };
+}
+
+/**
+ * Generates the single-source-of-truth canonical ingestion JSON directly from the active
+ * TraumaTeam preset definitions (zero duplicated strings; valid for POST /api/v1/kinematics
+ * and + CUSTOM / UPLOAD DATA).
+ */
+export function buildPresetIngestionDocument(
+  scenarioKey: PresetScenarioKey
+): CanonicalPresetIngestionDocument {
+  const meta = getPresetMeta(scenarioKey);
+  const kin = SCENARIO_KINEMATICS_PRESETS[scenarioKey] ?? SCENARIO_KINEMATICS_PRESETS.NOMINAL_GO;
+  const rep = FIXTURE_SCENARIOS[scenarioKey] ?? FIXTURE_SCENARIOS.NOMINAL_GO;
+  const corridor = getPresetCorridor(scenarioKey);
+  const regCtx = getPresetRegulatoryContext(scenarioKey);
+  const airframeId = getAirframeFfiId(kin.airframe);
+  const crewKg = kin.crewBaseKg ?? kin.crewKg;
+  const patientKg =
+    kin.patientWeightKg ?? Math.max(0, (kin.crewAndLitterKg ?? crewKg) - crewKg);
+  const gearKg = kin.specialtyGearKg ?? 0;
+  const totalDist = kin.legDistanceNm ?? computeCorridorDistanceNm(corridor);
+
+  const payloads =
+    airframeId === 2
+      ? [
+          { station_id: 0, weight_kg: Number((crewKg * 0.43).toFixed(2)) },
+          { station_id: 4, weight_kg: Number((crewKg * 0.285).toFixed(2)) },
+          { station_id: 5, weight_kg: Number((crewKg * 0.285).toFixed(2)) }
+        ]
+      : airframeId === 1
+        ? [
+            { station_id: 0, weight_kg: Number((crewKg * 0.48).toFixed(2)) },
+            { station_id: 4, weight_kg: Number((crewKg * 0.52).toFixed(2)) },
+            { station_id: 6, weight_kg: Number(patientKg.toFixed(2)) },
+            { station_id: 9, weight_kg: Number(gearKg.toFixed(2)) }
+          ]
+        : [
+            { station_id: 0, weight_kg: Number((crewKg * 0.48).toFixed(2)) },
+            { station_id: 2, weight_kg: Number((crewKg * 0.52).toFixed(2)) },
+            { station_id: 6, weight_kg: Number(patientKg.toFixed(2)) },
+            { station_id: 8, weight_kg: Number(gearKg.toFixed(2)) }
+          ];
+
+  const stationIds = Array.from(
+    new Set([corridor.departure, ...corridor.intermediates, corridor.destination].filter(Boolean))
+  );
+  const stations: METAR[] = stationIds
+    .map((id) => FIXTURE_METARS[id])
+    .filter((m): m is METAR => Boolean(m));
+
+  const hazards: WeatherHazard[] =
+    scenarioKey === 'NEW_ENGLAND_SIGMET'
+      ? FIXTURE_HAZARDS.filter((h) => h.hazard_id === 'SIGE-22E')
+      : scenarioKey === 'ASPEN_BELOW_MINIMUMS'
+        ? FIXTURE_HAZARDS
+        : [];
+
+  return {
+    name: meta.key,
+    preset_key: meta.key,
+    is_golden_priority_case: Boolean(meta.isGoldenPriority),
+    corridor,
+    regulatory_context: regCtx,
+    kinematics: {
+      airframe: airframeId,
+      airframe_name: kin.airframe,
+      multi_leg_mode: Boolean(kin.multiLegMode),
+      base_elevation_ft: kin.fieldElevFt,
+      lz_elevation_ft: kin.fieldElevFt,
+      hospital_elevation_ft: kin.fieldElevFt,
+      altimeter_inhg: kin.qnhInHg,
+      oat_celsius: Number(kin.oatC.toFixed(2)),
+      oat_fahrenheit: Number(celsiusToFahrenheit(kin.oatC).toFixed(1)),
+      wind_dir_deg: 270,
+      wind_speed_kts: kin.headwindKts,
+      true_course_deg: 270,
+      distance_unit: kin.distanceUnit ?? 'NM',
+      leg1_distance: kin.multiLegMode ? (kin.leg1Distance ?? 95) : Number(totalDist.toFixed(1)),
+      leg2_distance: kin.multiLegMode ? (kin.leg2Distance ?? 67) : 0,
+      leg3_distance: kin.multiLegMode ? (kin.leg3Distance ?? 42) : 0,
+      max_allowable_speed_kts: kin.maxAllowableSpeedKts ?? 0,
+      lz_loiter_min: kin.lzLoiterMin ?? kin.sceneHoverMinutes ?? 5,
+      cold_load_restart_min: kin.coldLoadRestartMin ?? 0,
+      hospital_loiter_min: kin.hospitalLoiterMin ?? 0,
+      cold_unload_restart_min: kin.coldUnloadRestartMin ?? 0,
+      base_startup_min: kin.baseStartupMin ?? 0,
+      base_shutdown_min: kin.baseShutdownMin ?? 0,
+      initial_fuel_gal: Number(jetAKgToGallons(kin.fuelKg, kin.oatC).toFixed(1)),
+      initial_fuel_kg: Number(kin.fuelKg.toFixed(2)),
+      aux_fuel_tank_installed: Boolean(kin.auxFuelTankInstalled),
+      crew_weight_lbs: Math.round(crewKg * KG_TO_LBS),
+      patient_weight_lbs: Math.round(patientKg * KG_TO_LBS),
+      patient_weight_kg: Number(patientKg.toFixed(2)),
+      specialty_gear_kg: Number(gearKg.toFixed(2)),
+      crew_duty_elapsed_hr: kin.crewDutyElapsedHr ?? 0,
+      max_duty_hr: kin.maxDutyHr ?? 14.0,
+      is_ifr_reserve: Boolean(kin.isIfr),
+      strict_missing_data_mode: Boolean(kin.strictMissingDataMode),
+      payloads
+    },
+    stations,
+    hazards,
+    verdict: {
+      verdict: rep.verdict,
+      limiting_factor: rep.limiting_factor,
+      legal_rule_applied: rep.legal_rule_applied,
+      worst_ceiling_ft: rep.worst_ceiling_ft,
+      worst_visibility_sm: rep.worst_visibility_sm,
+      min_required_ceiling_ft: rep.min_required_ceiling_ft,
+      min_required_vis_sm: rep.min_required_vis_sm,
+      ceiling_margin_ft: rep.ceiling_margin_ft,
+      vis_margin_sm: rep.vis_margin_sm,
+      explanation: rep.explanation
+    }
+  };
+}
+
+export interface PresetSourceSpec {
+  title: string;
+  subtitle: string;
+  isGoldenPriority: boolean;
+  badgeText: string;
+  rawDispatchBrief: string[];
+  decisionQuestion: string;
+  fieldMappings: Array<{
+    rawInput: string;
+    targetField: string;
+    value: string;
+    note: string;
+  }>;
+}
+
+export function buildPresetSourceSpec(scenarioKey: PresetScenarioKey): PresetSourceSpec {
+  const doc = buildPresetIngestionDocument(scenarioKey);
+  const meta = getPresetMeta(scenarioKey);
+  const k = doc.kinematics;
+
+  if (scenarioKey === 'REAL_TEST_CASE_EC135') {
+    return {
+      title: meta.shortTitle,
+      subtitle: 'Golden Priority Reference Case — Ground-Truth HEMS Feasibility Benchmark ("Heli Math")',
+      isGoldenPriority: true,
+      badgeText: 'GOLDEN PRIORITY REFERENCE CASE',
+      rawDispatchBrief: [
+        'Airframe: Airbus EC135 P2+ (PW206B2, 2,910 kg MTOW)',
+        'Fuel Loaded: 187 US gallons (validate vs. 179.9 gal standard usable capacity / Aux Tank)',
+        'Leg 1 (Base → LZ): 95 miles | LZ Loiter: 5 min | Cold Load & Restart: 38 min',
+        'Leg 2 (LZ → Hospital): 67 miles | Hospital Loiter: 5 min | Cold Unload & Restart: 30 min',
+        'Leg 3 (Hospital → Base): 42 miles | Max Allowable Flight Speed (Ops Cap): 110 KTS',
+        'LZ Environment: 2,500 ft elevation | OAT 65°F (18.3°C)',
+        'Weights: Total Crew 436 lbs | Patient 290 lbs (loaded at LZ, unloaded at Hospital)',
+        'Crew Duty State: Already on duty for 10.9 hours (14 CFR § 135.267 14.0-hr limit)'
+      ],
+      decisionQuestion: 'Can the crew accept this flight? (GO / CAUTION / NO-GO + exact limiting factors)',
+      fieldMappings: [
+        {
+          rawInput: 'EC135 P2+ (PW206B2)',
+          targetField: 'kinematics.airframe',
+          value: '2 (Airbus EC135 P2+)',
+          note: 'Maps to Rust FfiAirframeId::AirbusEc135P2Plus & OEM RFM hover/CG tables'
+        },
+        {
+          rawInput: '187 US gal @ 65°F',
+          targetField: 'kinematics.initial_fuel_gal / initial_fuel_kg',
+          value: `${k.initial_fuel_gal} gal (${k.initial_fuel_kg} kg)`,
+          note: 'Temp-adjusted Jet-A density (6.688 lb/gal @ 18.3°C); flags > 179.9 gal STD tank'
+        },
+        {
+          rawInput: '95 / 67 / 42 miles @ 110 KTS cap',
+          targetField: 'kinematics.leg{1..3}_distance + distance_unit + max_allowable_speed_kts',
+          value: `${k.leg1_distance} / ${k.leg2_distance} / ${k.leg3_distance} ${k.distance_unit} @ ${k.max_allowable_speed_kts} KT`,
+          note: 'Toggle NM (204 NM -> 14.05 hr NO-GO) vs SM (177.3 NM -> 13.81 hr CAUTION)'
+        },
+        {
+          rawInput: '5m loiter + 38m cold load / 5m + 30m cold unload',
+          targetField: 'kinematics.lz_loiter_min / cold_load_restart_min / cold_unload_restart_min',
+          value: '5m + 38m / 5m + 30m',
+          note: 'Engines shut down during cold load (zero idle burn + 10 kg discrete turbine restart burn)'
+        },
+        {
+          rawInput: 'Crew 436 lbs | Patient 290 lbs (LZ→Hosp)',
+          targetField: 'kinematics.payloads + patient_weight_kg',
+          value: `${k.crew_weight_lbs} lbs crew + ${k.patient_weight_lbs} lbs patient`,
+          note: 'Patient added strictly on LZ → Hospital leg and removed at Hospital'
+        },
+        {
+          rawInput: 'Crew already on duty 10.9 hr',
+          targetField: 'kinematics.crew_duty_elapsed_hr / max_duty_hr',
+          value: `${k.crew_duty_elapsed_hr} / ${k.max_duty_hr} hr`,
+          note: 'Evaluated under 14 CFR § 135.267 with exact hot-load savings solver'
+        }
+      ]
+    };
+  }
+
+  return {
+    title: meta.shortTitle,
+    subtitle: meta.tooltip,
+    isGoldenPriority: false,
+    badgeText: `CANONICAL PRESET // ${meta.key}`,
+    rawDispatchBrief: [
+      `Airframe: ${k.airframe_name} (FFI ID ${k.airframe})`,
+      `Corridor: ${[doc.corridor.departure, ...doc.corridor.intermediates, doc.corridor.destination].filter(Boolean).join(' → ')}`,
+      `Environment: Field ${k.base_elevation_ft.toLocaleString()} ft | OAT ${k.oat_celsius}°C (${k.oat_fahrenheit}°F) | QNH ${k.altimeter_inhg}"`,
+      `Fuel & Loadout: ${k.initial_fuel_kg} kg (${k.initial_fuel_gal} gal) | Crew ${k.crew_weight_lbs} lbs | Patient ${k.patient_weight_lbs} lbs | Gear ${k.specialty_gear_kg} kg`,
+      `Rule Basis: ${doc.verdict.legal_rule_applied}`
+    ],
+    decisionQuestion: `Expected Outcome: ${doc.verdict.verdict} (${doc.verdict.limiting_factor})`,
+    fieldMappings: [
+      {
+        rawInput: 'Corridor Stations',
+        targetField: 'corridor',
+        value: `${doc.corridor.departure} → ${doc.corridor.destination}`,
+        note: `Intermediates: ${doc.corridor.intermediates.join(', ') || 'NONE'}`
+      },
+      {
+        rawInput: 'Airframe & Fuel',
+        targetField: 'kinematics.airframe / initial_fuel_kg',
+        value: `${k.airframe_name} / ${k.initial_fuel_kg} kg`,
+        note: `${k.is_ifr_reserve ? '30-min IFR' : '20-min VFR'} § 135.209 reserve applied`
+      },
+      {
+        rawInput: 'Regulatory Context',
+        targetField: 'regulatory_context',
+        value: `${doc.regulatory_context.is_day ? 'DAY' : 'NIGHT'} | ${doc.regulatory_context.is_mountainous ? 'MTN' : 'NON-MTN'} | ${doc.regulatory_context.is_ifr_certified ? 'IFR' : 'VFR'}`,
+        note: `NVG=${doc.regulatory_context.equipment.nvg_equipped}, HTAWS=${doc.regulatory_context.equipment.htaws_equipped}`
+      },
+      {
+        rawInput: 'Weather & Hazards',
+        targetField: 'stations / hazards',
+        value: `${doc.stations.length} METARs, ${doc.hazards.length} SIGMETs`,
+        note: `Worst ceiling ${doc.verdict.worst_ceiling_ft} ft / vis ${doc.verdict.worst_visibility_sm} SM`
+      }
+    ]
+  };
+}
+
+export function buildPresetApiSnippets(scenarioKey: PresetScenarioKey): {
+  curlPostKinematics: string;
+  wsEvaluateKinematics: string;
+} {
+  const doc = buildPresetIngestionDocument(scenarioKey);
+  const k = doc.kinematics;
+  const restBody = {
+    airframe: k.airframe,
+    base_elevation_ft: k.base_elevation_ft,
+    lz_elevation_ft: k.lz_elevation_ft,
+    hospital_elevation_ft: k.hospital_elevation_ft,
+    altimeter_inhg: k.altimeter_inhg,
+    oat_celsius: k.oat_celsius,
+    wind_dir_deg: k.wind_dir_deg,
+    wind_speed_kts: k.wind_speed_kts,
+    true_course_deg: k.true_course_deg,
+    distance_unit: k.distance_unit,
+    leg1_distance: k.leg1_distance,
+    leg2_distance: k.leg2_distance,
+    leg3_distance: k.leg3_distance,
+    max_allowable_speed_kts: k.max_allowable_speed_kts,
+    lz_loiter_min: k.lz_loiter_min,
+    cold_load_restart_min: k.cold_load_restart_min,
+    hospital_loiter_min: k.hospital_loiter_min,
+    cold_unload_restart_min: k.cold_unload_restart_min,
+    base_startup_min: k.base_startup_min,
+    base_shutdown_min: k.base_shutdown_min,
+    initial_fuel_gal: k.initial_fuel_gal,
+    aux_fuel_tank_installed: k.aux_fuel_tank_installed,
+    patient_weight_kg: k.patient_weight_kg,
+    crew_duty_elapsed_hr: k.crew_duty_elapsed_hr,
+    max_duty_hr: k.max_duty_hr,
+    is_ifr_reserve: k.is_ifr_reserve,
+    strict_missing_data_mode: k.strict_missing_data_mode,
+    payloads: k.payloads
+  };
+
+  const curlPostKinematics = `curl -X POST http://localhost:8080/api/v1/kinematics \\\n  -H "Content-Type: application/json" \\\n  -d '${JSON.stringify(restBody, null, 2)}'`;
+
+  const wsEnvelope = {
+    action: 'EVALUATE_KINEMATICS',
+    request_id: `req-${scenarioKey.toLowerCase()}`,
+    params: {
+      station: doc.corridor.destination || doc.corridor.departure || 'KAPA',
+      kinematics: {
+        airframe_id: k.airframe,
+        multi_leg_mode: k.multi_leg_mode,
+        station_elevation_ft: k.base_elevation_ft,
+        lz_elevation_ft: k.lz_elevation_ft,
+        hospital_elevation_ft: k.hospital_elevation_ft,
+        altimeter_inhg: k.altimeter_inhg,
+        oat_celsius: k.oat_celsius,
+        true_course_deg: k.true_course_deg,
+        distance_unit: k.distance_unit,
+        leg1_distance: k.leg1_distance,
+        leg2_distance: k.leg2_distance,
+        leg3_distance: k.leg3_distance,
+        max_allowable_speed_kts: k.max_allowable_speed_kts,
+        fuel_gallons: k.initial_fuel_gal,
+        lz_loiter_min: k.lz_loiter_min,
+        cold_load_restart_min: k.cold_load_restart_min,
+        hospital_loiter_min: k.hospital_loiter_min,
+        cold_unload_restart_min: k.cold_unload_restart_min,
+        patient_weight_kg: k.patient_weight_kg,
+        crew_duty_elapsed_hr: k.crew_duty_elapsed_hr,
+        max_duty_hr: k.max_duty_hr,
+        aux_fuel_tank_installed: k.aux_fuel_tank_installed,
+        is_ifr_reserve: k.is_ifr_reserve,
+        strict_missing_data_mode: k.strict_missing_data_mode,
+        payloads: k.payloads
+      }
+    }
+  };
+
+  return {
+    curlPostKinematics,
+    wsEvaluateKinematics: JSON.stringify(wsEnvelope, null, 2)
+  };
+}
+
 let simSeq = 100;
 
 /**
@@ -713,52 +1212,13 @@ export function loadSimulationScenario(
       intermediates: (corridorOverride.intermediates || []).map((s) => s.trim().toUpperCase()).filter(Boolean),
       destination: corridorOverride.destination.trim().toUpperCase()
     };
-  } else if (scenarioKey === 'NEW_ENGLAND_SIGMET') {
-    resolvedCorridor = {
-      departure: 'KBOS',
-      intermediates: ['KMHT'],
-      destination: 'KPWM'
-    };
-  } else if (scenarioKey === 'HIGH_DA_KLXV') {
-    resolvedCorridor = {
-      departure: 'KAPA',
-      intermediates: [],
-      destination: 'KLXV'
-    };
-  } else if (scenarioKey === 'ASPEN_BELOW_MINIMUMS' || scenarioKey === 'IFR_TRANSITION_REQUIRED') {
-    resolvedCorridor = {
-      departure: 'KAPA',
-      intermediates: ['KLXV'],
-      destination: 'KASE'
-    };
   } else {
-    resolvedCorridor = {
-      departure: 'KAPA',
-      intermediates: ['KDEN'],
-      destination: 'KLXV'
-    };
+    resolvedCorridor = getPresetCorridor(scenarioKey);
   }
   activeCorridor.set(resolvedCorridor);
 
   // Synchronize regulatory toggles cleanly with scenario assumptions
-  if (scenarioKey === 'MARGINAL_CAUTION' || scenarioKey === 'ASPEN_BELOW_MINIMUMS') {
-    regulatoryContext.update((rc) => ({ ...rc, is_day: false, is_ifr_certified: false }));
-  } else if (scenarioKey === 'IFR_TRANSITION_REQUIRED') {
-    regulatoryContext.update((rc) => ({
-      ...rc,
-      is_day: false,
-      is_ifr_certified: true,
-      has_ifr_alternate: true
-    }));
-  } else if (scenarioKey === 'NEW_ENGLAND_SIGMET') {
-    regulatoryContext.update((rc) => ({
-      ...rc,
-      is_day: true,
-      is_mountainous: false
-    }));
-  } else if (scenarioKey === 'NOMINAL_GO' || scenarioKey === 'HIGH_DA_KLXV') {
-    regulatoryContext.set(structuredClone(defaultRegulatoryContext));
-  }
+  regulatoryContext.set(getPresetRegulatoryContext(scenarioKey));
 
   const kinPreset = SCENARIO_KINEMATICS_PRESETS[scenarioKey];
   if (kinPreset) {

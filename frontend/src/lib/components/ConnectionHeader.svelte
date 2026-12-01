@@ -6,11 +6,22 @@
     wsRouter,
     isStaticHostingEnvironment
   } from '../websocket';
-  import { loadSimulationScenario, activeScenarioKey } from '../simulation/fixtures';
+  import {
+    loadSimulationScenario,
+    activeScenarioKey,
+    SIM_PRESET_CATALOG,
+    type PresetScenarioKey
+  } from '../simulation/fixtures';
   import { unitSystem, toggleUnitSystem } from '../stores/units';
   import { formatTelemetryModeLabel, formatZuluClock } from '../aviationTerminology';
 
   export let onOpenCustomPreset: () => void = () => {};
+  export let onInspectPresetCode: (key: PresetScenarioKey) => void = () => {};
+
+  function inspectActivePreset() {
+    const activeKey = ($activeScenarioKey as PresetScenarioKey | null) ?? 'REAL_TEST_CASE_EC135';
+    onInspectPresetCode(activeKey);
+  }
 
   let zuluClock = formatZuluClock();
   let clockTimer: ReturnType<typeof setInterval> | null = null;
@@ -71,71 +82,55 @@
   </div>
 
   <div class="controls-cluster">
-    <div class="preset-group">
+    <div class="preset-group" data-testid="sim-presets-bar">
       <span class="group-label">SIM PRESETS:</span>
+      {#each SIM_PRESET_CATALOG as preset}
+        <div
+          class="preset-chip"
+          class:preset-chip-gold={preset.variant === 'gold'}
+          class:preset-chip-danger={preset.variant === 'danger'}
+          class:chip-active={$activeScenarioKey === preset.key}
+          data-testid="chip-{preset.key}"
+        >
+          <button
+            type="button"
+            class="efb-touch chip-main"
+            class:gold-preset-btn={preset.variant === 'gold'}
+            class:highda-preset-btn={preset.variant === 'danger'}
+            class:preset-active={$activeScenarioKey === preset.key}
+            data-testid={preset.testId}
+            on:click={() => loadSimulationScenario(wsRouter, preset.key)}
+            title={preset.tooltip}
+          >
+            {preset.label}
+          </button>
+          <button
+            type="button"
+            class="efb-touch chip-code-btn"
+            class:chip-code-gold={preset.variant === 'gold'}
+            data-testid="inspect-code-{preset.key}"
+            aria-label="Inspect ingestion code for {preset.label}"
+            title="Inspect canonical ingestion JSON & API snippet for {preset.label}"
+            on:click={() => onInspectPresetCode(preset.key)}
+          >
+            &#123;&#125;
+          </button>
+        </div>
+      {/each}
       <button
         type="button"
-        class="efb-touch"
-        class:preset-active={$activeScenarioKey === 'NOMINAL_GO'}
-        on:click={() => loadSimulationScenario(wsRouter, 'NOMINAL_GO')}
+        class="efb-touch view-code-btn"
+        data-testid="view-active-case-code"
+        on:click={inspectActivePreset}
+        title="Inspect canonical ingestion JSON & API snippet for the currently active case"
       >
-        GO (KAPA-KLXV)
-      </button>
-      <button
-        type="button"
-        class="efb-touch highda-preset-btn"
-        class:preset-active={$activeScenarioKey === 'HIGH_DA_KLXV'}
-        on:click={() => loadSimulationScenario(wsRouter, 'HIGH_DA_KLXV')}
-      >
-        HIGH-DA (KLXV)
-      </button>
-      <button
-        type="button"
-        class="efb-touch"
-        class:preset-active={$activeScenarioKey === 'MARGINAL_CAUTION'}
-        on:click={() => loadSimulationScenario(wsRouter, 'MARGINAL_CAUTION')}
-      >
-        MARGINAL (NVG)
-      </button>
-      <button
-        type="button"
-        class="efb-touch"
-        class:preset-active={$activeScenarioKey === 'ASPEN_BELOW_MINIMUMS'}
-        on:click={() => loadSimulationScenario(wsRouter, 'ASPEN_BELOW_MINIMUMS')}
-      >
-        NO-GO (KASE IFR)
-      </button>
-      <button
-        type="button"
-        class="efb-touch"
-        class:preset-active={$activeScenarioKey === 'IFR_TRANSITION_REQUIRED'}
-        on:click={() => loadSimulationScenario(wsRouter, 'IFR_TRANSITION_REQUIRED')}
-      >
-        §135.611 IFR
-      </button>
-      <button
-        type="button"
-        class="efb-touch"
-        class:preset-active={$activeScenarioKey === 'NEW_ENGLAND_SIGMET'}
-        on:click={() => loadSimulationScenario(wsRouter, 'NEW_ENGLAND_SIGMET')}
-      >
-        SIGMET (KBOS-KMHT-KPWM)
-      </button>
-      <button
-        type="button"
-        class="efb-touch employer-preset-btn"
-        class:preset-active={$activeScenarioKey === 'EMPLOYER_EC135_HELI_MATH'}
-        data-testid="preset-employer-ec135"
-        on:click={() => loadSimulationScenario(wsRouter, 'EMPLOYER_EC135_HELI_MATH')}
-        title="Employer Ground-Truth Benchmark: Airbus EC135 P2+, 187 gal, 95/67/42 mi, 110 KT cap, 10.9 hr duty"
-      >
-        EMPLOYER CASE (EC135 P2+)
+        &#123; &#125; VIEW CASE CODE
       </button>
       <button
         type="button"
         class="efb-touch custom-preset-btn"
         on:click={onOpenCustomPreset}
-        title="Upload custom weather/hazard JSON or build your own simulation preset"
+        title="Upload custom weather/hazard/kinematics JSON or build your own simulation preset"
       >
         + CUSTOM / UPLOAD DATA
       </button>
@@ -309,14 +304,91 @@
     color: #000;
   }
 
-  .highda-preset-btn {
-    color: var(--color-nogo);
+  .preset-chip {
+    display: inline-flex;
+    align-items: stretch;
+    border: 1px solid var(--border-strong);
+    background: var(--bg-void);
+  }
+
+  .preset-chip.chip-active {
+    border-color: var(--color-go);
+    box-shadow: inset 0 0 0 1px var(--color-go);
+  }
+
+  .preset-chip-gold {
+    border-color: rgba(255, 196, 0, 0.78);
+    background: rgba(255, 196, 0, 0.09);
+  }
+
+  .preset-chip-gold.chip-active {
+    border-color: var(--color-caution);
+    box-shadow: inset 0 0 0 1px var(--color-caution);
+    background: rgba(255, 196, 0, 0.18);
+  }
+
+  .preset-chip-danger {
     border-color: rgba(255, 23, 68, 0.55);
   }
 
-  .highda-preset-btn.preset-active {
+  .preset-chip-danger.chip-active {
     border-color: var(--color-nogo);
     box-shadow: inset 0 0 0 1px var(--color-nogo);
+  }
+
+  .chip-main {
+    border: none;
+    background: transparent;
+    padding-right: 6px;
+  }
+
+  .chip-main.preset-active {
+    box-shadow: none;
+    border: none;
+  }
+
+  .chip-code-btn {
+    border: none;
+    border-left: 1px solid var(--border-hairline);
+    background: rgba(255, 255, 255, 0.02);
+    color: var(--text-muted);
+    padding: 0 5px;
+    min-width: 24px;
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+  }
+
+  .chip-code-btn:hover {
+    color: var(--color-info);
+    background: rgba(0, 229, 255, 0.12);
+  }
+
+  .chip-code-gold {
+    border-left-color: rgba(255, 196, 0, 0.45);
+    color: rgba(255, 196, 0, 0.85);
+  }
+
+  .chip-code-gold:hover {
+    color: #05080c;
+    background: #ffc400;
+  }
+
+  .gold-preset-btn {
+    color: var(--color-caution);
+    font-weight: 800;
+  }
+
+  .gold-preset-btn.preset-active {
+    color: var(--color-caution);
+    background: transparent;
+  }
+
+  .highda-preset-btn {
+    color: var(--color-nogo);
+  }
+
+  .highda-preset-btn.preset-active {
     color: var(--color-nogo);
     background: var(--color-nogo-bg);
   }
@@ -326,16 +398,15 @@
     color: #fff;
   }
 
-  .employer-preset-btn {
-    color: var(--color-caution);
-    border-color: rgba(255, 196, 0, 0.7);
-    background: rgba(255, 196, 0, 0.08);
-    font-weight: 800;
+  .view-code-btn {
+    color: var(--color-info);
+    border-color: rgba(0, 229, 255, 0.55);
+    background: rgba(0, 229, 255, 0.08);
+    font-weight: 700;
   }
 
-  .employer-preset-btn.preset-active {
-    border-color: var(--color-caution);
-    box-shadow: inset 0 0 0 1px var(--color-caution);
-    background: rgba(255, 196, 0, 0.18);
+  .view-code-btn:hover {
+    background: var(--color-info);
+    color: #05080c;
   }
 </style>

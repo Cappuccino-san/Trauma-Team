@@ -10,15 +10,35 @@
   import RouteMap from './lib/components/RouteMap.svelte';
   import CgEnvelope from './lib/components/CgEnvelope.svelte';
   import CustomPresetModal from './lib/components/CustomPresetModal.svelte';
+  import PresetCodeModal from './lib/components/PresetCodeModal.svelte';
   import { wsRouter, isStaticHostingEnvironment } from './lib/websocket';
-  import { loadSimulationScenario } from './lib/simulation/fixtures';
+  import { loadSimulationScenario, type PresetScenarioKey } from './lib/simulation/fixtures';
 
   let showCustomModal = false;
+  let customModalInitialJson = '';
+  let showCodeModal = false;
+  let inspectedPresetKey: PresetScenarioKey = 'REAL_TEST_CASE_EC135';
   let activeView: 'all' | 'flight-config' | 'map-wx' | 'audit-console' = 'all';
 
+  function openCustomModalBlank() {
+    customModalInitialJson = '';
+    showCustomModal = true;
+  }
+
+  function openPresetCodeInspector(key: PresetScenarioKey) {
+    inspectedPresetKey = key;
+    showCodeModal = true;
+  }
+
+  function forkPresetInCustomUpload(jsonText: string) {
+    showCodeModal = false;
+    customModalInitialJson = jsonText;
+    showCustomModal = true;
+  }
+
   onMount(() => {
-    // Load initial deterministic NOAA AWC & FAA 14 CFR Part 135 Subpart L simulation state
-    loadSimulationScenario(wsRouter, 'NOMINAL_GO');
+    // Boot directly into the flagship Golden Priority Real Test Case (EC135 P2+)
+    loadSimulationScenario(wsRouter, 'REAL_TEST_CASE_EC135');
     // Connect to the live Go WebSocket Gateway (:8080/ws) unless hosted in static simulation mode
     if (isStaticHostingEnvironment()) {
       wsRouter.enterStaticSimMode();
@@ -29,8 +49,24 @@
 </script>
 
 <div class="console-shell">
-  <ConnectionHeader onOpenCustomPreset={() => (showCustomModal = true)} />
-  <CustomPresetModal isOpen={showCustomModal} onClose={() => (showCustomModal = false)} />
+  <ConnectionHeader
+    onOpenCustomPreset={openCustomModalBlank}
+    onInspectPresetCode={openPresetCodeInspector}
+  />
+  <CustomPresetModal
+    isOpen={showCustomModal}
+    initialJson={customModalInitialJson}
+    onClose={() => {
+      showCustomModal = false;
+      customModalInitialJson = '';
+    }}
+  />
+  <PresetCodeModal
+    isOpen={showCodeModal}
+    bind:presetKey={inspectedPresetKey}
+    onClose={() => (showCodeModal = false)}
+    onForkInCustomUpload={forkPresetInCustomUpload}
+  />
 
   <!-- Top Workspace Navigation & Panel Index Bar -->
   <nav class="workspace-nav" aria-label="Workspace Panel Focus">
