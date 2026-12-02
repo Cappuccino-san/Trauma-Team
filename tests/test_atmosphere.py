@@ -1,17 +1,14 @@
 """Tests for Atmospheric Altimetry, Pressure Altitude, and Density Altitude."""
 
 import pytest
-import math
 from traumateam.core.atmosphere import (
     isa_temperature_c,
     pressure_altitude_ft,
     density_altitude_ft,
-    speed_of_sound_knots,
 )
 from traumateam.core.units import (
     celsius_to_fahrenheit,
     fahrenheit_to_celsius,
-    liters_to_kg,
     gallons_to_kg,
 )
 

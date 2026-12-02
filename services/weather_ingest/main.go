@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -22,16 +23,51 @@ import (
 	"traumateam/weather_ingest/pkg/pb"
 )
 
+func envOrDefault(key, fallback string) string {
+	if v := strings.TrimSpace(os.Getenv(key)); v != "" {
+		return v
+	}
+	return fallback
+}
+
+func envDurationOrDefault(key string, fallback time.Duration) time.Duration {
+	if v := strings.TrimSpace(os.Getenv(key)); v != "" {
+		if d, err := time.ParseDuration(v); err == nil && d > 0 {
+			return d
+		}
+	}
+	return fallback
+}
+
 func main() {
 	grpcPort := flag.Int("grpc-port", 50051, "gRPC server listening port")
 	httpPort := flag.Int("http-port", 8080, "HTTP & WebSocket gateway listening port")
+	noaaMode := flag.String("noaa-mode", envOrDefault("TRAUMATEAM_NOAA_MODE", string(noaa.FeedModeOffline)), "NOAA weather feed mode: offline | live")
+	noaaBaseURL := flag.String("noaa-base-url", envOrDefault("TRAUMATEAM_NOAA_BASE_URL", noaa.DefaultNOAABaseURL), "NOAA AWC Data API base URL")
+	noaaPollInterval := flag.Duration("noaa-poll-interval", envDurationOrDefault("TRAUMATEAM_NOAA_POLL_INTERVAL", 30*time.Second), "NOAA polling interval")
 	flag.Parse()
+
+	mode := noaa.FeedMode(strings.ToLower(strings.TrimSpace(*noaaMode)))
+	if mode != noaa.FeedModeLive {
+		mode = noaa.FeedModeOffline
+	}
+	pollInterval := *noaaPollInterval
+	if pollInterval <= 0 {
+		pollInterval = 30 * time.Second
+	}
 
 	log.Println("================================================================================")
 	log.Println(" TRAUMATEAM NOAA AWC WEATHER INGEST & WEBSOCKET GATEWAY SERVICE (GO/GRPC)")
+	log.Printf(" NOAA Feed Mode: %s | Base URL: %s | Poll Interval: %s", mode, *noaaBaseURL, pollInterval)
 	log.Println("================================================================================")
 
 	weatherClient := noaa.NewWeatherFeedClient()
+	pollerCfg := noaa.DefaultPollerConfig()
+	pollerCfg.Mode = mode
+	pollerCfg.BaseURL = *noaaBaseURL
+	pollerCfg.PollInterval = pollInterval
+	weatherClient.ConfigurePoller(pollerCfg)
+
 	wsHub := gateway.NewHub()
 	go wsHub.Run()
 
@@ -68,19 +104,36 @@ func main() {
 	stopPeriodic := make(chan struct{})
 	go func() {
 		stations := []string{"KAPA", "KDEN", "KLXV", "KASE", "KBOS", "KPWM", "KMHT", "KPVD"}
-		ticker := time.NewTicker(30 * time.Second)
+		ticker := time.NewTicker(pollInterval)
 		defer ticker.Stop()
+
+		pollAndBroadcast := func() {
+			pollCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			changedMETARs, updatedHazards, err := weatherClient.PollOnce(pollCtx, stations)
+			if err != nil {
+				log.Printf("[NOAA Poller] Poll cycle warning: %v", err)
+				return
+			}
+			for _, m := range changedMETARs {
+				wsHub.BroadcastWeatherUpdate(m.StationID, m)
+			}
+			for _, h := range updatedHazards {
+				wsHub.BroadcastHazardAlert(h)
+			}
+		}
+
+		// Perform initial poll cycle immediately in live mode so fresh data is cached on startup
+		if mode == noaa.FeedModeLive {
+			pollAndBroadcast()
+		}
 
 		for {
 			select {
 			case <-stopPeriodic:
 				return
 			case <-ticker.C:
-				for _, st := range stations {
-					if metar, err := weatherClient.GetMETAR(context.Background(), st); err == nil {
-						wsHub.BroadcastWeatherUpdate(st, metar)
-					}
-				}
+				pollAndBroadcast()
 			}
 		}
 	}()

@@ -8,7 +8,6 @@ standard vs. aux fuel tank limits, and fail-closed missing-data rejection.
 
 from __future__ import annotations
 import math
-import pytest
 
 from traumateam.core.units import (
     fahrenheit_to_celsius,

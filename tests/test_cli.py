@@ -25,14 +25,16 @@ def test_cli_empty_argv(capsys):
 
 
 def test_cli_airframe_specs_all(capsys):
-    """Verify airframe inspection outputs both H145 and Bell 429 specifications."""
+    """Verify airframe inspection outputs H145, Bell 429, and EC135 P2+ specifications."""
     exit_code = main(["airframe", "--type", "ALL"])
     assert exit_code == 0
     captured = capsys.readouterr()
     assert "Airbus H145" in captured.out
     assert "Bell 429" in captured.out
+    assert "EC135 P2+" in captured.out
     assert "Max Gross Weight MTOW: 3700.0 kg" in captured.out
     assert "Max Gross Weight MTOW: 3175.0 kg" in captured.out
+    assert "Max Gross Weight MTOW: 2910.0 kg" in captured.out
 
 
 def test_cli_airframe_specs_single(capsys):
@@ -69,4 +71,41 @@ def test_cli_dispatch_low_ceiling_nogo(capsys):
     assert exit_code == 1
     captured = capsys.readouterr()
     assert "DISPATCH VERDICT:      NO-GO" in captured.out
-    assert "FAR_135_615_CEILING_BELOW_MINIMUMS" in captured.out
+    assert "FAR_135_609_CEILING_BELOW_MINIMUMS" in captured.out
+
+
+def test_cli_airframe_ec135p2plus(capsys):
+    """Verify airframe inspection for Airbus EC135 P2+."""
+    exit_code = main(["airframe", "--type", "EC135P2+"])
+    assert exit_code == 0
+    captured = capsys.readouterr()
+    assert "EC135 P2+" in captured.out
+    assert "Max Gross Weight MTOW: 2910.0 kg" in captured.out
+
+
+def test_cli_dispatch_ec135p2plus_go_and_duty_breach(capsys):
+    """Verify EC135 P2+ nominal dispatch GO and FAR 135.267 crew duty exceedance NO-GO."""
+    base_args = [
+        "dispatch",
+        "--airframe",
+        "EC135P2+",
+        "--fuel",
+        "300",
+        "--base-elev",
+        "1000",
+        "--scene-elev",
+        "1000",
+        "--hospital-elev",
+        "1000",
+    ]
+    exit_code = main(base_args)
+    assert exit_code == 0
+    captured = capsys.readouterr()
+    assert "DISPATCH VERDICT:      GO" in captured.out
+    assert "Crew Duty (§135.267):" in captured.out
+
+    exit_code_breach = main(base_args + ["--elapsed-duty", "13.8", "--max-duty", "14.0"])
+    assert exit_code_breach == 1
+    captured_breach = capsys.readouterr()
+    assert "DISPATCH VERDICT:      NO-GO" in captured_breach.out
+    assert "FAR_135_267_CREW_DUTY_EXCEEDED" in captured_breach.out

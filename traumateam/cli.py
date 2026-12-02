@@ -18,7 +18,7 @@ from traumateam.models.weather import (
     METARObservation,
     WindsAloftLayer,
 )
-from traumateam.regulations.far135_615 import get_far_135_615_minimums
+from traumateam.regulations.far135_609 import get_far_135_609_minimums
 
 
 def create_parser() -> argparse.ArgumentParser:
@@ -33,7 +33,7 @@ def create_parser() -> argparse.ArgumentParser:
     p_dispatch = subparsers.add_parser("dispatch", help="Evaluate a HEMS dispatch mission")
     p_dispatch.add_argument(
         "--airframe",
-        choices=["H145", "BELL429"],
+        choices=["H145", "BELL429", "EC135P2+", "EC135"],
         default="H145",
         help="Helicopter airframe type (default: H145)",
     )
@@ -134,12 +134,24 @@ def create_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Aircraft is NOT equipped with NVG or HTAWS (default: equipped)",
     )
+    p_dispatch.add_argument(
+        "--elapsed-duty",
+        type=float,
+        default=0.0,
+        help="Elapsed crew duty hours prior to dispatch under 14 CFR § 135.267 (default: 0.0)",
+    )
+    p_dispatch.add_argument(
+        "--max-duty",
+        type=float,
+        default=14.0,
+        help="Maximum allowable crew duty period in hours under 14 CFR § 135.267 (default: 14.0)",
+    )
 
     # Subcommand: airframe
     p_airframe = subparsers.add_parser("airframe", help="Display helicopter RFM specifications")
     p_airframe.add_argument(
         "--type",
-        choices=["H145", "BELL429", "ALL"],
+        choices=["H145", "BELL429", "EC135P2+", "EC135", "ALL"],
         default="ALL",
         help="Airframe model (default: ALL)",
     )
@@ -168,6 +180,11 @@ def create_parser() -> argparse.ArgumentParser:
         "--no-nvg",
         action="store_true",
         help="Unaided flight without NVG or HTAWS",
+    )
+    p_reg.add_argument(
+        "--opspec-a021",
+        action="store_true",
+        help="Apply FAA OpSpec A021 daytime non-mountainous reduced minimums (requires NVG/HTAWS)",
     )
 
     return parser
@@ -238,6 +255,12 @@ def run_dispatch(args: argparse.Namespace) -> int:
             "CREW_ATTENDANT_LH": 75.0,
             "CREW_ATTENDANT_RH": 80.0,
         }
+    elif airframe_key in ("EC135P2+", "EC135"):
+        crew_weights = {
+            "PILOT_RH": 85.0,
+            "CREW_ATTENDANT_LH": 75.0,
+            "CREW_ATTENDANT_RH": 75.0,
+        }
     else:
         crew_weights = {
             "PILOT_RH": 85.0,
@@ -267,6 +290,11 @@ def run_dispatch(args: argparse.Namespace) -> int:
         is_local_flying_area=is_local,
         nvg_or_htaws_equipped=nvg,
         airframe_id=airframe_key,
+    ).model_copy(
+        update={
+            "crew_duty_elapsed_hr": args.elapsed_duty,
+            "max_duty_hr": args.max_duty,
+        }
     )
 
     eval_result = engine.evaluate_mission(
@@ -296,6 +324,7 @@ def run_dispatch(args: argparse.Namespace) -> int:
     print(f"Total Flight Time:     {eval_result.total_flight_time_min:.1f} min")
     print(f"Fuel Consumption:      {eval_result.total_fuel_burn_kg:.1f} kg")
     print(f"Landing Fuel Reserve:  {eval_result.landing_reserve_fuel_kg:.1f} kg ({eval_result.reserve_margin_minutes:.1f} min)")
+    print(f"Crew Duty (§135.267):  {eval_result.projected_duty_hr:.2f} / {eval_result.max_duty_hr:.1f} hr (margin {eval_result.duty_margin_min:+.1f} min)")
 
     if eval_result.mitigation_actions:
         print("\nACTIONABLE MITIGATIONS:")
@@ -309,7 +338,7 @@ def run_dispatch(args: argparse.Namespace) -> int:
 def run_airframe_specs(args: argparse.Namespace) -> int:
     """Print helicopter engineering specifications and limits."""
     engine = TraumaTeamDispatchEngine()
-    models = ["H145", "BELL429"] if args.type == "ALL" else [args.type]
+    models = ["H145", "BELL429", "EC135P2+"] if args.type == "ALL" else [args.type]
 
     print("\n" + "=" * 78)
     print(" TRAUMATEAM CERTIFIED ROTORCRAFT FLIGHT MANUAL (RFM) SPECIFICATIONS")
@@ -345,11 +374,12 @@ def run_regulations(args: argparse.Namespace) -> int:
     is_local = not args.cross_country
     nvg = not args.no_nvg
 
-    rule = get_far_135_615_minimums(
+    rule = get_far_135_609_minimums(
         is_day=is_day,
         is_mountainous=is_mountainous,
         is_local=is_local,
         nvg_or_htaws_equipped=nvg,
+        allow_opspec_a021_relief=getattr(args, "opspec_a021", False),
     )
 
     print("\n" + "=" * 78)

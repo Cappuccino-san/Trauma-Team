@@ -3,15 +3,19 @@ package grpc
 import (
 	"context"
 	"fmt"
+	"math"
+	"strings"
 	"time"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
+	"traumateam/weather_ingest/pkg/kinematics"
 	"traumateam/weather_ingest/pkg/models"
 	"traumateam/weather_ingest/pkg/noaa"
 	"traumateam/weather_ingest/pkg/pb"
 	"traumateam/weather_ingest/pkg/regulations"
+	"traumateam/weather_ingest/pkg/stations"
 )
 
 // Broadcaster is an interface for broadcasting weather events (e.g. to WebSocket clients).
@@ -138,21 +142,6 @@ func (s *WeatherServer) EvaluateFlightMinimums(ctx context.Context, req *pb.Flig
 	stationList = append(stationList, req.IntermediateStations...)
 	stationList = append(stationList, req.DestinationStation)
 
-	metars := make([]models.METAR, 0, len(stationList))
-	for _, stID := range stationList {
-		m, err := s.client.GetMETAR(ctx, stID)
-		if err != nil {
-			return nil, status.Errorf(codes.NotFound, "failed to get METAR for station %s: %v", stID, err)
-		}
-		metars = append(metars, *m)
-	}
-
-	hazards, _ := s.client.GetActiveHazards(ctx)
-	hazardModels := make([]models.WeatherHazard, 0, len(hazards))
-	for _, h := range hazards {
-		hazardModels = append(hazardModels, *h)
-	}
-
 	regCtx := models.RegulatoryContext{
 		IsMountainous:         req.IsMountainous,
 		IsLocalFlyingArea:     req.IsLocal,
@@ -171,6 +160,31 @@ func (s *WeatherServer) EvaluateFlightMinimums(ctx context.Context, req *pb.Flig
 			RadarAltimeterEquipped: req.Equipment.RadarAltimeterEquipped,
 			AutopilotEquipped:      req.Equipment.AutopilotEquipped,
 		}
+	}
+
+	metars := make([]models.METAR, 0, len(stationList))
+	missing := make([]string, 0)
+	for _, stID := range stationList {
+		m, err := s.client.GetMETAR(ctx, stID)
+		if err != nil {
+			missing = append(missing, stID)
+			continue
+		}
+		metars = append(metars, *m)
+	}
+
+	if len(missing) > 0 {
+		report := regulations.BuildMissingWeatherReport(missing, regCtx)
+		if s.broadcaster != nil {
+			s.broadcaster.BroadcastMinimumsEvaluation(&report)
+		}
+		return ConvertComplianceReportToPB(&report), nil
+	}
+
+	hazards, _ := s.client.GetActiveHazards(ctx)
+	hazardModels := make([]models.WeatherHazard, 0, len(hazards))
+	for _, h := range hazards {
+		hazardModels = append(hazardModels, *h)
 	}
 
 	report := regulations.EvaluateCorridorCompliance(metars, hazardModels, regCtx)
@@ -485,4 +499,315 @@ func ConvertComplianceReportToPB(r *models.ComplianceReport) *pb.FlightMinimumsE
 	}
 
 	return pbMsg
+}
+
+func resolvePBAirframe(id pb.AirframeId) (kinematics.AirframeID, error) {
+	switch id {
+	case pb.AirframeId_AIRFRAME_H145:
+		return kinematics.AirframeAirbusH145, nil
+	case pb.AirframeId_AIRFRAME_BELL429:
+		return kinematics.AirframeBell429, nil
+	case pb.AirframeId_AIRFRAME_EC135P2PLUS:
+		return kinematics.AirframeAirbusEC135P2Plus, nil
+	default:
+		return 0, status.Errorf(codes.InvalidArgument, "unsupported airframe_id: %v", id)
+	}
+}
+
+func validateFinite(name string, v float64) error {
+	if math.IsNaN(v) || math.IsInf(v, 0) {
+		return status.Errorf(codes.InvalidArgument, "%s must be a finite number", name)
+	}
+	return nil
+}
+
+func convertPayloadsFromPB(items []*pb.PayloadStationInput) ([]kinematics.PayloadStationInput, error) {
+	out := make([]kinematics.PayloadStationInput, 0, len(items))
+	for i, p := range items {
+		if p == nil {
+			continue
+		}
+		if p.StationId > uint32(kinematics.StationRescueHoistRH) {
+			return nil, status.Errorf(codes.InvalidArgument, "payloads[%d].station_id %d out of valid range [0..%d]", i, p.StationId, kinematics.StationRescueHoistRH)
+		}
+		if err := validateFinite(fmt.Sprintf("payloads[%d].weight_kg", i), p.WeightKg); err != nil {
+			return nil, err
+		}
+		if p.WeightKg < 0 {
+			return nil, status.Errorf(codes.InvalidArgument, "payloads[%d].weight_kg must be >= 0", i)
+		}
+		out = append(out, kinematics.PayloadStationInput{
+			StationID: kinematics.StationID(p.StationId),
+			WeightKg:  p.WeightKg,
+		})
+	}
+	return out, nil
+}
+
+func convertMassBalanceToPB(mb kinematics.MassBalanceEvaluation) *pb.MassBalanceEvaluation {
+	return &pb.MassBalanceEvaluation{
+		IsGwCompliant:      mb.IsGWCompliant,
+		IsLongCgCompliant:  mb.IsLongCGCompliant,
+		IsLatCgCompliant:   mb.IsLatCGCompliant,
+		IsOverallCompliant: mb.IsOverallCompliant,
+		LimitingFactor:     mb.LimitingFactor,
+		GrossWeightKg:      mb.GrossWeightKg,
+		CgLongMm:           mb.CGLongMM,
+		CgLatMm:            mb.CGLatMM,
+		FwdLimitMm:         mb.FwdLimitMM,
+		AftLimitMm:         mb.AftLimitMM,
+		LeftLimitMm:        mb.LeftLimitMM,
+		RightLimitMm:       mb.RightLimitMM,
+		FwdMarginMm:        mb.FwdMarginMM,
+		AftMarginMm:        mb.AftMarginMM,
+		LeftMarginMm:       mb.LeftMarginMM,
+		RightMarginMm:      mb.RightMarginMM,
+	}
+}
+
+func convertHemsPhaseToPB(p kinematics.HemsPhaseState) *pb.HemsPhaseState {
+	return &pb.HemsPhaseState{
+		GrossWeightKg: p.GrossWeightKg,
+		FuelKg:        p.FuelKg,
+		CgLongMm:      p.CGLongMM,
+		CgLatMm:       p.CGLatMM,
+		IsCompliant:   p.IsCompliant,
+	}
+}
+
+// EvaluateMissionKinematics runs single-leg aircraft mass/balance, hover ceilings, and fuel reserve evaluation via Rust FFI.
+func (s *WeatherServer) EvaluateMissionKinematics(ctx context.Context, req *pb.MissionKinematicsRequest) (*pb.MissionKinematicsResponse, error) {
+	if req == nil {
+		return nil, status.Error(codes.InvalidArgument, "request cannot be nil")
+	}
+	af, err := resolvePBAirframe(req.AirframeId)
+	if err != nil {
+		return nil, err
+	}
+	for name, val := range map[string]float64{
+		"station_elevation_ft": req.StationElevationFt,
+		"altimeter_inhg":       req.AltimeterInhg,
+		"oat_celsius":          req.OatCelsius,
+		"wind_dir_deg":         req.WindDirDeg,
+		"wind_speed_kts":       req.WindSpeedKts,
+		"true_course_deg":      req.TrueCourseDeg,
+		"leg_distance_nm":      req.LegDistanceNm,
+		"fuel_weight_kg":       req.FuelWeightKg,
+	} {
+		if err := validateFinite(name, val); err != nil {
+			return nil, err
+		}
+	}
+	if req.FuelWeightKg < 0 || req.LegDistanceNm < 0 || req.WindSpeedKts < 0 {
+		return nil, status.Error(codes.InvalidArgument, "fuel_weight_kg, leg_distance_nm, and wind_speed_kts must be non-negative")
+	}
+
+	payloads, err := convertPayloadsFromPB(req.Payloads)
+	if err != nil {
+		return nil, err
+	}
+
+	elevFt := req.StationElevationFt
+	var metar *models.METAR
+	if stID := strings.ToUpper(strings.TrimSpace(req.StationId)); stID != "" {
+		m, getErr := s.client.GetMETAR(ctx, stID)
+		if getErr != nil {
+			return nil, status.Errorf(codes.NotFound, "weather station %s not found: %v", stID, getErr)
+		}
+		metar = m
+		if elevFt == 0 {
+			if catElev, ok := stations.ElevationFt(stID); ok {
+				elevFt = catElev
+			}
+		}
+	} else {
+		alt := req.AltimeterInhg
+		if alt <= 0 {
+			alt = 29.92
+		}
+		metar = &models.METAR{
+			StationID:     "SYNTH",
+			AltimeterInHg: alt,
+			TemperatureC:  req.OatCelsius,
+			WindDirDeg:    req.WindDirDeg,
+			WindSpeedKts:  req.WindSpeedKts,
+		}
+	}
+
+	eval, evalErr := kinematics.EvaluateMissionKinematics(kinematics.MissionKinematicsRequest{
+		Airframe:           af,
+		StationElevationFt: elevFt,
+		Weather:            metar,
+		TrueCourseDeg:      req.TrueCourseDeg,
+		LegDistanceNM:      req.LegDistanceNm,
+		FuelWeightKg:       req.FuelWeightKg,
+		Payloads:           payloads,
+	})
+	if evalErr != nil {
+		return nil, status.Errorf(codes.InvalidArgument, "kinematics evaluation failed: %v", evalErr)
+	}
+
+	return &pb.MissionKinematicsResponse{
+		Airframe:               eval.Airframe,
+		Verdict:                eval.Verdict,
+		LimitingFactor:         eval.LimitingFactor,
+		IsFeasible:             eval.IsFeasible,
+		IsWindFlyable:          eval.IsWindFlyable,
+		PressureAltitudeFt:     eval.PressureAltitudeFt,
+		DensityAltitudeFt:      eval.DensityAltitudeFt,
+		MaxIgeHoverWeightKg:    eval.MaxIGEHoverWeightKg,
+		MaxOgeHoverWeightKg:    eval.MaxOGEHoverWeightKg,
+		MaxOeiCatAWeightKg:     eval.MaxOEICatAWeightKg,
+		IgeMarginKg:            eval.IGEMarginKg,
+		OgeMarginKg:            eval.OGEMarginKg,
+		OeiCatAMarginKg:        eval.OEICatAMarginKg,
+		CruiseTasKts:           eval.CruiseTASKts,
+		CruiseFuelFlowKgHr:     eval.CruiseFuelFlowKgHr,
+		HoverOgeFuelFlowKgHr:   eval.HoverOGEFuelFlowKgHr,
+		LoiterFuelFlowKgHr:     eval.LoiterFuelFlowKgHr,
+		GroundspeedKts:         eval.GroundspeedKts,
+		TrueHeadingDeg:         eval.TrueHeadingDeg,
+		WindCorrectionAngleDeg: eval.WindCorrectionAngleDeg,
+		HeadwindComponentKts:   eval.HeadwindComponentKts,
+		CrosswindComponentKts:  eval.CrosswindComponentKts,
+		LegEteMinutes:          eval.LegETEMinutes,
+		LegFuelBurnKg:          eval.LegFuelBurnKg,
+		RemainingFuelKg:        eval.RemainingFuelKg,
+		ReserveFuel_20MinKg:    eval.ReserveFuel20MinKg,
+		ReserveMarginKg:        eval.ReserveMarginKg,
+		MassBalance:            convertMassBalanceToPB(eval.MassBalance),
+	}, nil
+}
+
+// EvaluateHemsMission runs the full 7-phase HEMS mission integrator including 14 CFR § 135.267 crew duty checks.
+func (s *WeatherServer) EvaluateHemsMission(ctx context.Context, req *pb.HemsMissionEvaluationRequest) (*pb.HemsMissionEvaluationResponse, error) {
+	if req == nil {
+		return nil, status.Error(codes.InvalidArgument, "request cannot be nil")
+	}
+	af, err := resolvePBAirframe(req.AirframeId)
+	if err != nil {
+		return nil, err
+	}
+	for name, val := range map[string]float64{
+		"base_elevation_ft":       req.BaseElevationFt,
+		"lz_elevation_ft":         req.LzElevationFt,
+		"hospital_elevation_ft":   req.HospitalElevationFt,
+		"altimeter_inhg":          req.AltimeterInhg,
+		"oat_celsius":             req.OatCelsius,
+		"wind_dir_deg":            req.WindDirDeg,
+		"wind_speed_kts":          req.WindSpeedKts,
+		"true_course_deg":         req.TrueCourseDeg,
+		"leg1_distance":           req.Leg1Distance,
+		"leg2_distance":           req.Leg2Distance,
+		"leg3_distance":           req.Leg3Distance,
+		"max_allowable_speed_kts": req.MaxAllowableSpeedKts,
+		"initial_fuel_kg":         req.InitialFuelKg,
+		"initial_fuel_gal":        req.InitialFuelGal,
+		"patient_weight_kg":       req.PatientWeightKg,
+		"crew_duty_elapsed_hr":    req.CrewDutyElapsedHr,
+		"max_duty_hr":             req.MaxDutyHr,
+	} {
+		if err := validateFinite(name, val); err != nil {
+			return nil, err
+		}
+	}
+	if req.InitialFuelKg < 0 || req.InitialFuelGal < 0 || req.Leg1Distance < 0 || req.Leg2Distance < 0 || req.Leg3Distance < 0 || req.PatientWeightKg < 0 || req.CrewDutyElapsedHr < 0 {
+		return nil, status.Error(codes.InvalidArgument, "mission distances, fuel, patient weight, and elapsed duty must be non-negative")
+	}
+
+	payloads, err := convertPayloadsFromPB(req.Payloads)
+	if err != nil {
+		return nil, err
+	}
+
+	eval, evalErr := kinematics.EvaluateHemsMission(kinematics.HemsMissionRequest{
+		Airframe:               af,
+		BaseElevationFt:        req.BaseElevationFt,
+		LZElevationFt:          req.LzElevationFt,
+		HospitalElevationFt:    req.HospitalElevationFt,
+		AltimeterInHg:          req.AltimeterInhg,
+		OATCelsius:             req.OatCelsius,
+		WindDirDeg:             req.WindDirDeg,
+		WindSpeedKts:           req.WindSpeedKts,
+		TrueCourseDeg:          req.TrueCourseDeg,
+		DistanceUnit:           req.DistanceUnit,
+		Leg1Distance:           req.Leg1Distance,
+		Leg2Distance:           req.Leg2Distance,
+		Leg3Distance:           req.Leg3Distance,
+		MaxAllowableSpeedKts:   req.MaxAllowableSpeedKts,
+		LZLoiterMin:            req.LzLoiterMin,
+		ColdLoadRestartMin:     req.ColdLoadRestartMin,
+		HospitalLoiterMin:      req.HospitalLoiterMin,
+		ColdUnloadRestartMin:   req.ColdUnloadRestartMin,
+		BaseStartupMin:         req.BaseStartupMin,
+		BaseShutdownMin:        req.BaseShutdownMin,
+		InitialFuelKg:          req.InitialFuelKg,
+		InitialFuelGal:         req.InitialFuelGal,
+		AuxFuelTankInstalled:   req.AuxFuelTankInstalled,
+		PatientWeightKg:        req.PatientWeightKg,
+		CrewDutyElapsedHr:      req.CrewDutyElapsedHr,
+		MaxDutyHr:              req.MaxDutyHr,
+		IsIFRReserve:           req.IsIfrReserve,
+		IsElevatedHelipad:      req.IsElevatedHelipad,
+		StrictMissingDataMode:  req.StrictMissingDataMode,
+		HasExplicitEmptyWeight: req.HasExplicitEmptyWeight,
+		HasExplicitEmptyCG:     req.HasExplicitEmptyCg,
+		HasExplicitAltimeter:   req.HasExplicitAltimeter,
+		HasExplicitWinds:       req.HasExplicitWinds,
+		OverrideEmptyWeightKg:  req.OverrideEmptyWeightKg,
+		OverrideEmptyCGLongMM:  req.OverrideEmptyCgLongMm,
+		Payloads:               payloads,
+	})
+	if evalErr != nil {
+		return nil, status.Errorf(codes.InvalidArgument, "HEMS mission evaluation failed: %v", evalErr)
+	}
+
+	return &pb.HemsMissionEvaluationResponse{
+		Airframe:                  eval.Airframe,
+		Verdict:                   eval.Verdict,
+		LimitingFactor:            eval.LimitingFactor,
+		ViolationsMask:            eval.ViolationsMask,
+		ActiveViolations:          eval.ActiveViolations,
+		ActionableAdvisory:        eval.ActionableAdvisory,
+		IsFeasible:                eval.IsFeasible,
+		IsWindFlyable:             eval.IsWindFlyable,
+		PressureAltitudeFt:        eval.PressureAltitudeFt,
+		DensityAltitudeFt:         eval.DensityAltitudeFt,
+		RfmCruiseTasKts:           eval.RFMCruiseTASKts,
+		CruiseTasKts:              eval.CruiseTASKts,
+		GroundspeedKts:            eval.GroundspeedKts,
+		CruiseFuelFlowKgHr:        eval.CruiseFuelFlowKgHr,
+		TotalDistanceNm:           eval.TotalDistanceNM,
+		Leg1EteMin:                eval.Leg1ETEMin,
+		Leg2EteMin:                eval.Leg2ETEMin,
+		Leg3EteMin:                eval.Leg3ETEMin,
+		TotalFlightTimeMin:        eval.TotalFlightTimeMin,
+		TotalGroundTimeMin:        eval.TotalGroundTimeMin,
+		TotalEteMinutes:           eval.TotalETEMinutes,
+		ProjectedDutyHr:           eval.ProjectedDutyHr,
+		MaxDutyHr:                 eval.MaxDutyHr,
+		DutyMarginMin:             eval.DutyMarginMin,
+		HotLoadSavingsRequiredMin: eval.HotLoadSavingsRequiredMin,
+		UsableFuelCapacityKg:      eval.UsableFuelCapacityKg,
+		FuelTankExcessKg:          eval.FuelTankExcessKg,
+		TotalFuelBurnKg:           eval.TotalFuelBurnKg,
+		RestartFuelBurnKg:         eval.RestartFuelBurnKg,
+		RemainingFuelKg:           eval.RemainingFuelKg,
+		RequiredReserveFuelKg:     eval.RequiredReserveFuelKg,
+		ReserveMarginKg:           eval.ReserveMarginKg,
+		ReserveMarginMinutes:      eval.ReserveMarginMinutes,
+		MaxIgeHoverWeightKg:       eval.MaxIGEHoverWeightKg,
+		MaxOgeHoverWeightKg:       eval.MaxOGEHoverWeightKg,
+		MaxOeiCatAWeightKg:        eval.MaxOEICatAWeightKg,
+		IgeMarginKg:               eval.IGEMarginKg,
+		OgeMarginKg:               eval.OGEMarginKg,
+		OeiCatAMarginKg:           eval.OEICatAMarginKg,
+		RequiredFuelOffloadKg:     eval.RequiredFuelOffloadKg,
+		PhaseTakeoff:              convertHemsPhaseToPB(eval.PhaseTakeoff),
+		PhaseLzDeparture:          convertHemsPhaseToPB(eval.PhaseLZDeparture),
+		PhaseHospitalDeparture:    convertHemsPhaseToPB(eval.PhaseHospitalDeparture),
+		PhaseBaseLanding:          convertHemsPhaseToPB(eval.PhaseBaseLanding),
+		MassBalance:               convertMassBalanceToPB(eval.MassBalance),
+		LzMassBalance:             convertMassBalanceToPB(eval.LZMassBalance),
+	}, nil
 }

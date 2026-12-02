@@ -52,7 +52,7 @@ test-rust:
 
 test-go:
 	@echo "[+] Running Go weather ingest & E2E compliance suite (go test)..."
-	cd services/weather_ingest && go test -v -count=1 ./...
+	cd services/weather_ingest && go test -v -race -count=1 ./...
 
 test-frontend:
 	@echo "[+] Running Svelte frontend unit & component tests (vitest)..."
@@ -63,6 +63,9 @@ demo:
 	uv run traumateam-demo
 
 lint:
+	@echo "[+] Linting Python (ruff + mypy)..."
+	uv run --extra dev ruff check traumateam tests demo_dispatch.py
+	uv run --extra dev mypy traumateam
 	@echo "[+] Linting Rust..."
 	cargo clippy --manifest-path crates/traumateam_rfm/Cargo.toml -- -D warnings
 	@echo "[+] Linting Go..."

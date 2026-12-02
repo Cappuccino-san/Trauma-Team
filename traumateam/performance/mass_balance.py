@@ -6,12 +6,11 @@ fuel depletion curves, modular medical gear, and crew/patient reconfigurations.
 
 from __future__ import annotations
 from dataclasses import dataclass
-from typing import Dict, List, Optional, Tuple
+from typing import List, Tuple
 import numpy as np
 
 from traumateam.models.rfm import (
     RFMAirframeSpec,
-    StationArm,
     FuelSystemSpec,
     CGEnvelopePoint,
 )

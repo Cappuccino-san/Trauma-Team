@@ -2,20 +2,17 @@
 
 from __future__ import annotations
 from dataclasses import dataclass
-from typing import List, Optional, Tuple
+from typing import List, Optional
 import numpy as np
 
 from traumateam.models.weather import (
     CorridorWeather,
-    METARObservation,
     WindsAloftLayer,
-    WeatherHazardAdvisory,
-    HazardType,
     HazardSeverity,
 )
 from traumateam.core.kinematics import WindVector
 from traumateam.models.verdict import LimitingFactor, DispatchVerdict
-from traumateam.regulations.far135_615 import evaluate_far_135_615_compliance, WeatherComplianceReport
+from traumateam.regulations.far135_609 import evaluate_far_135_609_compliance, WeatherComplianceReport
 
 @dataclass(frozen=True)
 class CorridorWeatherVerdict:
@@ -36,15 +33,15 @@ def interpolate_winds_aloft(
     if not winds_profile:
         return WindVector(direction_deg=0.0, speed_kts=0.0)
 
-    sorted_layers = sorted(winds_profile, key=lambda l: l.altitude_msl_ft)
+    sorted_layers = sorted(winds_profile, key=lambda layer: layer.altitude_msl_ft)
     if len(sorted_layers) == 1:
         return WindVector(direction_deg=sorted_layers[0].direction_deg, speed_kts=sorted_layers[0].speed_kts)
 
-    alts = np.array([l.altitude_msl_ft for l in sorted_layers])
-    speeds = np.array([l.speed_kts for l in sorted_layers])
+    alts = np.array([layer.altitude_msl_ft for layer in sorted_layers])
+    speeds = np.array([layer.speed_kts for layer in sorted_layers])
     
     # Decompose wind directions into u and v components to prevent 359 -> 010 discontinuity error!
-    rads = np.radians([l.direction_deg for l in sorted_layers])
+    rads = np.radians([layer.direction_deg for layer in sorted_layers])
     u_comp = -speeds * np.sin(rads)
     v_comp = -speeds * np.cos(rads)
 
@@ -62,9 +59,10 @@ def evaluate_corridor_weather(
     is_day: bool,
     is_mountainous: bool,
     is_local: bool,
-    nvg_or_htaws_equipped: bool
+    nvg_or_htaws_equipped: bool,
+    allow_opspec_a021_relief: bool = False,
 ) -> CorridorWeatherVerdict:
-    """Evaluates weather across all corridor reporting stations against FAR 135.615 and severe hazards."""
+    """Evaluates weather across all corridor reporting stations against FAR 135.609 and severe hazards."""
     audit_notes = []
 
     # 1. Collect all reporting stations along the flight corridor
@@ -83,14 +81,15 @@ def evaluate_corridor_weather(
             f"Wind {st.wind_dir_deg:03.0f}@{st.wind_speed_kts:.0f}kt, Temp {st.temperature_c:.1f}C, QNH {st.altimeter_inhg:.2f} inHg"
         )
 
-    # 2. FAR 135.615 Minimums Check
-    compliance = evaluate_far_135_615_compliance(
+    # 2. FAR 135.609 Minimums Check
+    compliance = evaluate_far_135_609_compliance(
         observed_ceiling_ft=worst_ceil,
         observed_vis_sm=worst_vis,
         is_day=is_day,
         is_mountainous=is_mountainous,
         is_local=is_local,
-        nvg_or_htaws_equipped=nvg_or_htaws_equipped
+        nvg_or_htaws_equipped=nvg_or_htaws_equipped,
+        allow_opspec_a021_relief=allow_opspec_a021_relief,
     )
     audit_notes.append(compliance.explanation)
 

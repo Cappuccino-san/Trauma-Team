@@ -247,6 +247,182 @@ message FlightMinimumsUpdate {
 }
 
 // -----------------------------------------------------------------------------
+// Rust RFM Kinematics & Multi-Leg 14 CFR § 135.267 HEMS Mission Evaluation
+// -----------------------------------------------------------------------------
+
+enum AirframeId {
+  AIRFRAME_UNSPECIFIED = 0;
+  AIRFRAME_H145 = 1;
+  AIRFRAME_BELL429 = 2;
+  AIRFRAME_EC135P2PLUS = 3;
+}
+
+message PayloadStationInput {
+  uint32 station_id = 1;
+  double weight_kg = 2;
+}
+
+message MassBalanceEvaluation {
+  bool is_gw_compliant = 1;
+  bool is_long_cg_compliant = 2;
+  bool is_lat_cg_compliant = 3;
+  bool is_overall_compliant = 4;
+  string limiting_factor = 5;
+  double gross_weight_kg = 6;
+  double cg_long_mm = 7;
+  double cg_lat_mm = 8;
+  double fwd_limit_mm = 9;
+  double aft_limit_mm = 10;
+  double left_limit_mm = 11;
+  double right_limit_mm = 12;
+  double fwd_margin_mm = 13;
+  double aft_margin_mm = 14;
+  double left_margin_mm = 15;
+  double right_margin_mm = 16;
+}
+
+message HemsPhaseState {
+  double gross_weight_kg = 1;
+  double fuel_kg = 2;
+  double cg_long_mm = 3;
+  double cg_lat_mm = 4;
+  bool is_compliant = 5;
+}
+
+message MissionKinematicsRequest {
+  AirframeId airframe_id = 1;
+  string station_id = 2; // Optional ICAO station to resolve weather from feed cache
+  double station_elevation_ft = 3;
+  double altimeter_inhg = 4; // Optional override if station_id omitted
+  double oat_celsius = 5;
+  double wind_dir_deg = 6;
+  double wind_speed_kts = 7;
+  double true_course_deg = 8;
+  double leg_distance_nm = 9;
+  double fuel_weight_kg = 10;
+  repeated PayloadStationInput payloads = 11;
+}
+
+message MissionKinematicsResponse {
+  string airframe = 1;
+  string verdict = 2;
+  string limiting_factor = 3;
+  bool is_feasible = 4;
+  bool is_wind_flyable = 5;
+  double pressure_altitude_ft = 6;
+  double density_altitude_ft = 7;
+  double max_ige_hover_weight_kg = 8;
+  double max_oge_hover_weight_kg = 9;
+  double max_oei_cat_a_weight_kg = 10;
+  double ige_margin_kg = 11;
+  double oge_margin_kg = 12;
+  double oei_cat_a_margin_kg = 13;
+  double cruise_tas_kts = 14;
+  double cruise_fuel_flow_kg_hr = 15;
+  double hover_oge_fuel_flow_kg_hr = 16;
+  double loiter_fuel_flow_kg_hr = 17;
+  double groundspeed_kts = 18;
+  double true_heading_deg = 19;
+  double wind_correction_angle_deg = 20;
+  double headwind_component_kts = 21;
+  double crosswind_component_kts = 22;
+  double leg_ete_minutes = 23;
+  double leg_fuel_burn_kg = 24;
+  double remaining_fuel_kg = 25;
+  double reserve_fuel_20min_kg = 26;
+  double reserve_margin_kg = 27;
+  MassBalanceEvaluation mass_balance = 28;
+}
+
+message HemsMissionEvaluationRequest {
+  AirframeId airframe_id = 1;
+  double base_elevation_ft = 2;
+  double lz_elevation_ft = 3;
+  double hospital_elevation_ft = 4;
+  double altimeter_inhg = 5;
+  double oat_celsius = 6;
+  double wind_dir_deg = 7;
+  double wind_speed_kts = 8;
+  double true_course_deg = 9;
+  string distance_unit = 10; // "NM" or "SM"
+  double leg1_distance = 11;
+  double leg2_distance = 12;
+  double leg3_distance = 13;
+  double max_allowable_speed_kts = 14;
+  double lz_loiter_min = 15;
+  double cold_load_restart_min = 16;
+  double hospital_loiter_min = 17;
+  double cold_unload_restart_min = 18;
+  double base_startup_min = 19;
+  double base_shutdown_min = 20;
+  double initial_fuel_kg = 21;
+  double initial_fuel_gal = 22;
+  bool aux_fuel_tank_installed = 23;
+  double patient_weight_kg = 24;
+  double crew_duty_elapsed_hr = 25;
+  double max_duty_hr = 26;
+  bool is_ifr_reserve = 27;
+  bool is_elevated_helipad = 28;
+  bool strict_missing_data_mode = 29;
+  bool has_explicit_empty_weight = 30;
+  bool has_explicit_empty_cg = 31;
+  bool has_explicit_altimeter = 32;
+  bool has_explicit_winds = 33;
+  double override_empty_weight_kg = 34;
+  double override_empty_cg_long_mm = 35;
+  repeated PayloadStationInput payloads = 36;
+}
+
+message HemsMissionEvaluationResponse {
+  string airframe = 1;
+  string verdict = 2;
+  string limiting_factor = 3;
+  uint32 violations_mask = 4;
+  repeated string active_violations = 5;
+  string actionable_advisory = 6;
+  bool is_feasible = 7;
+  bool is_wind_flyable = 8;
+  double pressure_altitude_ft = 9;
+  double density_altitude_ft = 10;
+  double rfm_cruise_tas_kts = 11;
+  double cruise_tas_kts = 12;
+  double groundspeed_kts = 13;
+  double cruise_fuel_flow_kg_hr = 14;
+  double total_distance_nm = 15;
+  double leg1_ete_min = 16;
+  double leg2_ete_min = 17;
+  double leg3_ete_min = 18;
+  double total_flight_time_min = 19;
+  double total_ground_time_min = 20;
+  double total_ete_minutes = 21;
+  double projected_duty_hr = 22;
+  double max_duty_hr = 23;
+  double duty_margin_min = 24;
+  double hot_load_savings_required_min = 25;
+  double usable_fuel_capacity_kg = 26;
+  double fuel_tank_excess_kg = 27;
+  double total_fuel_burn_kg = 28;
+  double restart_fuel_burn_kg = 29;
+  double remaining_fuel_kg = 30;
+  double required_reserve_fuel_kg = 31;
+  double reserve_margin_kg = 32;
+  double reserve_margin_minutes = 33;
+  double max_ige_hover_weight_kg = 34;
+  double max_oge_hover_weight_kg = 35;
+  double max_oei_cat_a_weight_kg = 36;
+  double ige_margin_kg = 37;
+  double oge_margin_kg = 38;
+  double oei_cat_a_margin_kg = 39;
+  double required_fuel_offload_kg = 40;
+  HemsPhaseState phase_takeoff = 41;
+  HemsPhaseState phase_lz_departure = 42;
+  HemsPhaseState phase_hospital_departure = 43;
+  HemsPhaseState phase_base_landing = 44;
+  MassBalanceEvaluation mass_balance = 45;
+  MassBalanceEvaluation lz_mass_balance = 46;
+}
+
+// -----------------------------------------------------------------------------
 // Service Definition
 // -----------------------------------------------------------------------------
 
@@ -255,4 +431,6 @@ service WeatherIngestService {
   rpc StreamWeatherFeeds(StreamWeatherRequest) returns (stream WeatherFeedUpdate);
   rpc EvaluateFlightMinimums(FlightMinimumsEvaluationRequest) returns (FlightMinimumsEvaluationResponse);
   rpc StreamFlightMinimums(StreamFlightMinimumsRequest) returns (stream FlightMinimumsUpdate);
+  rpc EvaluateMissionKinematics(MissionKinematicsRequest) returns (MissionKinematicsResponse);
+  rpc EvaluateHemsMission(HemsMissionEvaluationRequest) returns (HemsMissionEvaluationResponse);
 }

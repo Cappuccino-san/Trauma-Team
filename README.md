@@ -197,13 +197,13 @@ $$ETE = \frac{\text{Distance}}{GS}, \quad \Delta W_{\text{fuel}} = \int \dot{m}_
 
 ---
 
-## FAA 14 CFR § 135.615 VFR Flight Minimums Matrix
+## FAA 14 CFR § 135.609 VFR Flight Minimums Matrix
 
-| Operating Environment | Flight Phase | Standard Minimums | With HTAWS or NVG |
+| Operating Environment | Flight Phase | Standard Minimums | With HTAWS/NVG *(Day Relief Requires OpSpec A021)* |
 | :--- | :--- | :--- | :--- |
-| **Non-Mountainous, Local** | Day | 800 ft ceiling / 2 SM vis | 500 ft ceiling / 2 SM vis |
+| **Non-Mountainous, Local** | Day | 800 ft ceiling / 2 SM vis | 500 ft ceiling / 2 SM vis *(OpSpec A021)* |
 | **Non-Mountainous, Local** | Night | 1,000 ft ceiling / 3 SM vis | 1,000 ft ceiling / 3 SM vis |
-| **Non-Mountainous, Cross-Country** | Day | 800 ft ceiling / 3 SM vis | 600 ft ceiling / 2 SM vis |
+| **Non-Mountainous, Cross-Country** | Day | 800 ft ceiling / 3 SM vis | 600 ft ceiling / 2 SM vis *(OpSpec A021)* |
 | **Non-Mountainous, Cross-Country** | Night | 1,000 ft ceiling / 3 SM vis | 800 ft ceiling / 3 SM vis |
 | **Mountainous, Local** | Day | 800 ft ceiling / 3 SM vis | 800 ft ceiling / 3 SM vis |
 | **Mountainous, Local** | Night | 1,500 ft ceiling / 3 SM vis | 1,000 ft ceiling / 3 SM vis |
@@ -234,7 +234,7 @@ TraumaTeam includes a pytest + Hypothesis test suite and interactive benchmark s
 4. **Adverse Weather Minimums Violation (NO-GO)**:
    - *Route*: Aspen Base (KASE, 7,820 ft MSL) $\rightarrow$ Mountain Valley Scene $\rightarrow$ Valley View Hospital.
    - *Conditions*: Mountainous night cross-country flight with 900 ft ceiling and 2.0 SM visibility.
-   - *Outcome*: Deterministic `NO-GO` with limiting factor `FAR_135_615_CEILING_BELOW_MINIMUMS` and `FAR_135_615_VISIBILITY_BELOW_MINIMUMS` (requires at least 1,000 ft ceiling / 3 SM visibility with NVG/HTAWS).
+   - *Outcome*: Deterministic `NO-GO` with limiting factor `FAR_135_609_CEILING_BELOW_MINIMUMS` and `FAR_135_609_VISIBILITY_BELOW_MINIMUMS` (requires at least 1,000 ft ceiling / 3 SM visibility with NVG/HTAWS).
 
 5. **Lateral Center of Gravity Exceedance (NO-GO)**:
    - *Route*: Metropolitan HEMS evacuation with concentrated lateral equipment.

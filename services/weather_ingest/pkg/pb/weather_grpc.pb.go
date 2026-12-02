@@ -19,10 +19,12 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	WeatherIngestService_GetCurrentConditions_FullMethodName   = "/weather.WeatherIngestService/GetCurrentConditions"
-	WeatherIngestService_StreamWeatherFeeds_FullMethodName     = "/weather.WeatherIngestService/StreamWeatherFeeds"
-	WeatherIngestService_EvaluateFlightMinimums_FullMethodName = "/weather.WeatherIngestService/EvaluateFlightMinimums"
-	WeatherIngestService_StreamFlightMinimums_FullMethodName   = "/weather.WeatherIngestService/StreamFlightMinimums"
+	WeatherIngestService_GetCurrentConditions_FullMethodName      = "/weather.WeatherIngestService/GetCurrentConditions"
+	WeatherIngestService_StreamWeatherFeeds_FullMethodName        = "/weather.WeatherIngestService/StreamWeatherFeeds"
+	WeatherIngestService_EvaluateFlightMinimums_FullMethodName    = "/weather.WeatherIngestService/EvaluateFlightMinimums"
+	WeatherIngestService_StreamFlightMinimums_FullMethodName      = "/weather.WeatherIngestService/StreamFlightMinimums"
+	WeatherIngestService_EvaluateMissionKinematics_FullMethodName = "/weather.WeatherIngestService/EvaluateMissionKinematics"
+	WeatherIngestService_EvaluateHemsMission_FullMethodName       = "/weather.WeatherIngestService/EvaluateHemsMission"
 )
 
 // WeatherIngestServiceClient is the client API for WeatherIngestService service.
@@ -33,6 +35,8 @@ type WeatherIngestServiceClient interface {
 	StreamWeatherFeeds(ctx context.Context, in *StreamWeatherRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[WeatherFeedUpdate], error)
 	EvaluateFlightMinimums(ctx context.Context, in *FlightMinimumsEvaluationRequest, opts ...grpc.CallOption) (*FlightMinimumsEvaluationResponse, error)
 	StreamFlightMinimums(ctx context.Context, in *StreamFlightMinimumsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[FlightMinimumsUpdate], error)
+	EvaluateMissionKinematics(ctx context.Context, in *MissionKinematicsRequest, opts ...grpc.CallOption) (*MissionKinematicsResponse, error)
+	EvaluateHemsMission(ctx context.Context, in *HemsMissionEvaluationRequest, opts ...grpc.CallOption) (*HemsMissionEvaluationResponse, error)
 }
 
 type weatherIngestServiceClient struct {
@@ -101,6 +105,26 @@ func (c *weatherIngestServiceClient) StreamFlightMinimums(ctx context.Context, i
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type WeatherIngestService_StreamFlightMinimumsClient = grpc.ServerStreamingClient[FlightMinimumsUpdate]
 
+func (c *weatherIngestServiceClient) EvaluateMissionKinematics(ctx context.Context, in *MissionKinematicsRequest, opts ...grpc.CallOption) (*MissionKinematicsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(MissionKinematicsResponse)
+	err := c.cc.Invoke(ctx, WeatherIngestService_EvaluateMissionKinematics_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *weatherIngestServiceClient) EvaluateHemsMission(ctx context.Context, in *HemsMissionEvaluationRequest, opts ...grpc.CallOption) (*HemsMissionEvaluationResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(HemsMissionEvaluationResponse)
+	err := c.cc.Invoke(ctx, WeatherIngestService_EvaluateHemsMission_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // WeatherIngestServiceServer is the server API for WeatherIngestService service.
 // All implementations must embed UnimplementedWeatherIngestServiceServer
 // for forward compatibility.
@@ -109,6 +133,8 @@ type WeatherIngestServiceServer interface {
 	StreamWeatherFeeds(*StreamWeatherRequest, grpc.ServerStreamingServer[WeatherFeedUpdate]) error
 	EvaluateFlightMinimums(context.Context, *FlightMinimumsEvaluationRequest) (*FlightMinimumsEvaluationResponse, error)
 	StreamFlightMinimums(*StreamFlightMinimumsRequest, grpc.ServerStreamingServer[FlightMinimumsUpdate]) error
+	EvaluateMissionKinematics(context.Context, *MissionKinematicsRequest) (*MissionKinematicsResponse, error)
+	EvaluateHemsMission(context.Context, *HemsMissionEvaluationRequest) (*HemsMissionEvaluationResponse, error)
 	mustEmbedUnimplementedWeatherIngestServiceServer()
 }
 
@@ -130,6 +156,12 @@ func (UnimplementedWeatherIngestServiceServer) EvaluateFlightMinimums(context.Co
 }
 func (UnimplementedWeatherIngestServiceServer) StreamFlightMinimums(*StreamFlightMinimumsRequest, grpc.ServerStreamingServer[FlightMinimumsUpdate]) error {
 	return status.Error(codes.Unimplemented, "method StreamFlightMinimums not implemented")
+}
+func (UnimplementedWeatherIngestServiceServer) EvaluateMissionKinematics(context.Context, *MissionKinematicsRequest) (*MissionKinematicsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method EvaluateMissionKinematics not implemented")
+}
+func (UnimplementedWeatherIngestServiceServer) EvaluateHemsMission(context.Context, *HemsMissionEvaluationRequest) (*HemsMissionEvaluationResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method EvaluateHemsMission not implemented")
 }
 func (UnimplementedWeatherIngestServiceServer) mustEmbedUnimplementedWeatherIngestServiceServer() {}
 func (UnimplementedWeatherIngestServiceServer) testEmbeddedByValue()                              {}
@@ -210,6 +242,42 @@ func _WeatherIngestService_StreamFlightMinimums_Handler(srv interface{}, stream 
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type WeatherIngestService_StreamFlightMinimumsServer = grpc.ServerStreamingServer[FlightMinimumsUpdate]
 
+func _WeatherIngestService_EvaluateMissionKinematics_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MissionKinematicsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(WeatherIngestServiceServer).EvaluateMissionKinematics(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: WeatherIngestService_EvaluateMissionKinematics_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(WeatherIngestServiceServer).EvaluateMissionKinematics(ctx, req.(*MissionKinematicsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _WeatherIngestService_EvaluateHemsMission_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(HemsMissionEvaluationRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(WeatherIngestServiceServer).EvaluateHemsMission(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: WeatherIngestService_EvaluateHemsMission_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(WeatherIngestServiceServer).EvaluateHemsMission(ctx, req.(*HemsMissionEvaluationRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // WeatherIngestService_ServiceDesc is the grpc.ServiceDesc for WeatherIngestService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -224,6 +292,14 @@ var WeatherIngestService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "EvaluateFlightMinimums",
 			Handler:    _WeatherIngestService_EvaluateFlightMinimums_Handler,
+		},
+		{
+			MethodName: "EvaluateMissionKinematics",
+			Handler:    _WeatherIngestService_EvaluateMissionKinematics_Handler,
+		},
+		{
+			MethodName: "EvaluateHemsMission",
+			Handler:    _WeatherIngestService_EvaluateHemsMission_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

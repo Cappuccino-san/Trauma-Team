@@ -303,12 +303,12 @@ fn test_all_17_limiting_factors_map_1_to_1() {
             "OEI_CAT_A_HELIPAD_DEFICIT",
         ),
         (
-            LimitingFactor::Far135_615CeilingBelowMinimums,
-            "FAR_135_615_CEILING_BELOW_MINIMUMS",
+            LimitingFactor::Far135_609CeilingBelowMinimums,
+            "FAR_135_609_CEILING_BELOW_MINIMUMS",
         ),
         (
-            LimitingFactor::Far135_615VisibilityBelowMinimums,
-            "FAR_135_615_VISIBILITY_BELOW_MINIMUMS",
+            LimitingFactor::Far135_609VisibilityBelowMinimums,
+            "FAR_135_609_VISIBILITY_BELOW_MINIMUMS",
         ),
         (
             LimitingFactor::Far135_209VfrReserveViolation,

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { get } from 'svelte/store';
 import {
   TraumaTeamWebSocketRouter,
@@ -368,6 +368,62 @@ describe('TraumaTeam Svelte WebSocket Router & Demultiplexing Stores', () => {
         configurable: true,
         value: originalLocation
       });
+    }
+  });
+
+  it('retries multiple times with exponential backoff on userInitiated autoReconnect and stops on disconnect', () => {
+    vi.useFakeTimers();
+    try {
+      let factoryCalls = 0;
+      const reconnectRouter = new TraumaTeamWebSocketRouter({
+        url: 'ws://localhost:8080/ws',
+        autoReconnect: false,
+        heartbeatIntervalMs: 0,
+        webSocketFactory: (url: string) => {
+          factoryCalls += 1;
+          mockWs = new MockWebSocket(url);
+          return mockWs as unknown as WebSocket;
+        }
+      });
+
+      // Operator clicks LIVE WS -> userInitiated + autoReconnect enabled
+      reconnectRouter.connect('ws://localhost:8080/ws', {
+        userInitiated: true,
+        autoReconnect: true
+      });
+      expect(factoryCalls).toBe(1);
+      expect(get(connectionState)).toBe('CONNECTING');
+
+      // Connection opens then drops unexpectedly
+      mockWs.simulateOpen();
+      expect(get(connectionState)).toBe('CONNECTED');
+      mockWs.close();
+      expect(get(connectionState)).toBe('RECONNECTING');
+
+      // Attempt 1 (500 * 1.6^1 = 800ms)
+      vi.advanceTimersByTime(800);
+      expect(factoryCalls).toBe(2);
+      expect(get(connectionState)).toBe('RECONNECTING');
+      mockWs.close();
+
+      // Attempt 2 (500 * 1.6^2 = 1280ms) — verifies autoReconnect was NOT clobbered
+      vi.advanceTimersByTime(1280);
+      expect(factoryCalls).toBe(3);
+      expect(get(connectionState)).toBe('RECONNECTING');
+      mockWs.close();
+
+      // Attempt 3 (500 * 1.6^3 = 2048ms)
+      vi.advanceTimersByTime(2048);
+      expect(factoryCalls).toBe(4);
+      expect(get(connectionState)).toBe('RECONNECTING');
+
+      // Manual disconnect stops any further retries
+      reconnectRouter.disconnect();
+      expect(get(connectionState)).toBe('DISCONNECTED');
+      vi.advanceTimersByTime(20000);
+      expect(factoryCalls).toBe(4);
+    } finally {
+      vi.useRealTimers();
     }
   });
 });

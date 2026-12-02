@@ -95,8 +95,8 @@ pub enum FfiLimitingFactorCode {
     OgeHoverSceneDeficit = 7,
     IgeHoverDeficit = 8,
     OeiCatAHelipadDeficit = 9,
-    Far135_615CeilingBelowMinimums = 10,
-    Far135_615VisibilityBelowMinimums = 11,
+    Far135_609CeilingBelowMinimums = 10,
+    Far135_609VisibilityBelowMinimums = 11,
     Far135_209VfrReserveViolation = 12,
     IfrReserveViolation = 13,
     SevereWeatherHazard = 14,
@@ -121,9 +121,9 @@ impl From<LimitingFactor> for FfiLimitingFactorCode {
             LimitingFactor::OgeHoverSceneDeficit => Self::OgeHoverSceneDeficit,
             LimitingFactor::IgeHoverDeficit => Self::IgeHoverDeficit,
             LimitingFactor::OeiCatAHelipadDeficit => Self::OeiCatAHelipadDeficit,
-            LimitingFactor::Far135_615CeilingBelowMinimums => Self::Far135_615CeilingBelowMinimums,
-            LimitingFactor::Far135_615VisibilityBelowMinimums => {
-                Self::Far135_615VisibilityBelowMinimums
+            LimitingFactor::Far135_609CeilingBelowMinimums => Self::Far135_609CeilingBelowMinimums,
+            LimitingFactor::Far135_609VisibilityBelowMinimums => {
+                Self::Far135_609VisibilityBelowMinimums
             }
             LimitingFactor::Far135_209VfrReserveViolation => Self::Far135_209VfrReserveViolation,
             LimitingFactor::IfrReserveViolation => Self::IfrReserveViolation,
@@ -863,6 +863,56 @@ pub struct FfiHemsMissionResult {
     pub takeoff_mb: FfiMassBalanceResult,
     pub lz_mb: FfiMassBalanceResult,
 }
+
+// Compile-time C-ABI layout guards locking every #[repr(C)] FFI struct's byte size,
+// alignment, and key field offsets against Go's `cFfi*` mirrors and `traumateam_rfm.h`.
+const _: () = {
+    use std::mem::{align_of, offset_of, size_of};
+
+    assert!(size_of::<FfiPayloadItem>() == 16);
+    assert!(align_of::<FfiPayloadItem>() == 8);
+    assert!(offset_of!(FfiPayloadItem, station_id) == 0);
+    assert!(offset_of!(FfiPayloadItem, weight_kg) == 8);
+
+    assert!(size_of::<FfiWeatherMissionInput>() == 72);
+    assert!(align_of::<FfiWeatherMissionInput>() == 8);
+    assert!(offset_of!(FfiWeatherMissionInput, airframe_id) == 0);
+    assert!(offset_of!(FfiWeatherMissionInput, station_elevation_ft) == 8);
+    assert!(offset_of!(FfiWeatherMissionInput, fuel_weight_kg) == 64);
+
+    assert!(size_of::<FfiMassBalanceResult>() == 104);
+    assert!(align_of::<FfiMassBalanceResult>() == 8);
+    assert!(offset_of!(FfiMassBalanceResult, status_code) == 0);
+    assert!(offset_of!(FfiMassBalanceResult, is_overall_compliant) == 11);
+    assert!(offset_of!(FfiMassBalanceResult, gross_weight_kg) == 16);
+    assert!(offset_of!(FfiMassBalanceResult, right_margin_mm) == 96);
+
+    assert!(size_of::<FfiPerformanceKinematicResult>() == 296);
+    assert!(align_of::<FfiPerformanceKinematicResult>() == 8);
+    assert!(offset_of!(FfiPerformanceKinematicResult, status_code) == 0);
+    assert!(offset_of!(FfiPerformanceKinematicResult, pressure_altitude_ft) == 16);
+    assert!(offset_of!(FfiPerformanceKinematicResult, mass_balance) == 192);
+
+    assert!(size_of::<FfiHemsMissionInput>() == 208);
+    assert!(align_of::<FfiHemsMissionInput>() == 8);
+    assert!(offset_of!(FfiHemsMissionInput, airframe_id) == 0);
+    assert!(offset_of!(FfiHemsMissionInput, has_explicit_winds) == 11);
+    assert!(offset_of!(FfiHemsMissionInput, base_elevation_ft) == 16);
+    assert!(offset_of!(FfiHemsMissionInput, override_empty_cg_long_mm) == 200);
+
+    assert!(size_of::<FfiHemsPhaseCg>() == 40);
+    assert!(align_of::<FfiHemsPhaseCg>() == 8);
+    assert!(offset_of!(FfiHemsPhaseCg, gross_weight_kg) == 0);
+    assert!(offset_of!(FfiHemsPhaseCg, is_compliant) == 32);
+
+    assert!(size_of::<FfiHemsMissionResult>() == 648);
+    assert!(align_of::<FfiHemsMissionResult>() == 8);
+    assert!(offset_of!(FfiHemsMissionResult, status_code) == 0);
+    assert!(offset_of!(FfiHemsMissionResult, lz_pressure_altitude_ft) == 24);
+    assert!(offset_of!(FfiHemsMissionResult, phase_takeoff) == 280);
+    assert!(offset_of!(FfiHemsMissionResult, takeoff_mb) == 440);
+    assert!(offset_of!(FfiHemsMissionResult, lz_mb) == 544);
+};
 
 impl Default for FfiHemsMissionResult {
     fn default() -> Self {

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 	"traumateam/weather_ingest/pkg/models"
+	"traumateam/weather_ingest/pkg/stations"
 )
 
 var (
@@ -23,8 +24,18 @@ var (
 	visIntegerReg  = regexp.MustCompile(`^(?:P)?(\d+)SM$`)
 )
 
-// ParseMETAR parses a raw NOAA AWC METAR/SPECI string into a structured models.METAR struct.
+// ParseMETAR parses a raw NOAA AWC METAR/SPECI string into a structured models.METAR struct,
+// resolving certified station elevation (ft MSL) from the canonical station catalog when available.
 func ParseMETAR(raw string) (*models.METAR, error) {
+	return parseMETARInternal(raw, nil)
+}
+
+// ParseMETARWithElevation parses a raw NOAA AWC METAR/SPECI string using an explicit field elevation (ft MSL).
+func ParseMETARWithElevation(raw string, elevFt float64) (*models.METAR, error) {
+	return parseMETARInternal(raw, &elevFt)
+}
+
+func parseMETARInternal(raw string, explicitElevFt *float64) (*models.METAR, error) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
 		return nil, fmt.Errorf("empty METAR string")
@@ -221,8 +232,16 @@ func ParseMETAR(raw string) (*models.METAR, error) {
 	// Compute Flight Category (VFR, MVFR, IFR, LIFR)
 	metar.FlightCategory = determineFlightCategory(metar.CeilingAGLFt, metar.HasCeiling, metar.VisibilitySM)
 
-	// Pressure altitude & density altitude calculations
-	metar.PressureAltitudeFt = PressureAltitudeFt(0, metar.AltimeterInHg)
+	// Resolve station elevation (explicit override > canonical catalog > sea-level fallback)
+	elevFt := 0.0
+	if explicitElevFt != nil {
+		elevFt = *explicitElevFt
+	} else if stElev, ok := stations.ElevationFt(metar.StationID); ok {
+		elevFt = stElev
+	}
+
+	// Pressure altitude & density altitude calculations (ICAO Doc 7488/3)
+	metar.PressureAltitudeFt = PressureAltitudeFt(elevFt, metar.AltimeterInHg)
 	metar.DensityAltitudeFt = DensityAltitudeFt(metar.PressureAltitudeFt, metar.TemperatureC)
 
 	return metar, nil
@@ -317,7 +336,7 @@ func determineFlightCategory(ceilFt float64, hasCeiling bool, visSM float64) mod
 	return models.FlightCategoryVFR
 }
 
-// Standard atmosphere constants (ICAO Doc 7488/3)
+// Standard atmosphere constants (ICAO Doc 7488/3 — mirrors crates/traumateam_rfm/src/ffi.rs)
 const (
 	t0K             = 288.15
 	p0Pa            = 101325.0
@@ -325,8 +344,12 @@ const (
 	g0              = 9.80665
 	lapseRateKPerM  = 0.0065
 	feetToMeters    = 0.3048
+	metersToFeet    = 1.0 / feetToMeters
 	lapseRateKPerFt = lapseRateKPerM * feetToMeters
 	rho0KgPerM3     = 1.2250
+	stdSeaLevelHPa  = 1013.25
+	stdSeaLevelInHg = 29.92126
+	inHgToHPa       = stdSeaLevelHPa / stdSeaLevelInHg
 )
 
 // DensityAltitudeFt calculates thermodynamic density altitude using ICAO Doc 7488/3 standard atmosphere.
@@ -352,9 +375,17 @@ func DensityAltitudeFt(pressureAltFt, tempC float64) float64 {
 	return t0Ft * (1.0 - math.Pow(densityRatio, invExp))
 }
 
-// PressureAltitudeFt calculates pressure altitude from station elevation and altimeter setting in inHg.
+// PressureAltitudeFt calculates exact ICAO Doc 7488/3 barometric pressure altitude from station
+// elevation (ft MSL) and altimeter setting (inHg), matching Rust `compute_pressure_altitude_ft`.
 func PressureAltitudeFt(elevFt, altimeterInHg float64) float64 {
-	return elevFt + (29.92126-altimeterInHg)*1000.0
+	qnhHPa := stdSeaLevelHPa
+	if !math.IsNaN(altimeterInHg) && !math.IsInf(altimeterInHg, 0) && altimeterInHg > 10.0 {
+		qnhHPa = altimeterInHg * inHgToHPa
+	}
+	exponent := (rAir * lapseRateKPerM) / g0
+	t0OverLFt := (t0K / lapseRateKPerM) * metersToFeet
+	paCorrection := t0OverLFt * (1.0 - math.Pow(qnhHPa/stdSeaLevelHPa, exponent))
+	return elevFt + paCorrection
 }
 
 func parseSignedTemp(s string) float64 {

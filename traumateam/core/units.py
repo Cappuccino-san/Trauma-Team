@@ -4,7 +4,6 @@ Provides deterministic conversions conforming to ICAO Annex 5 and FAA Part 135 s
 """
 
 from __future__ import annotations
-import math
 
 # Length / Distance
 NM_TO_METERS = 1852.0

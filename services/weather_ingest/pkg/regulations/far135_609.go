@@ -22,13 +22,9 @@ func GetFAR135609Minimums(ctx models.RegulatoryContext) WeatherMinimumRule {
 		if ctx.IsLocalFlyingArea {
 			if ctx.IsDay {
 				// Base 14 CFR § 135.609 Table 1 is 800 ft / 2 SM.
-				// If OpSpec A021 relief enabled with NVG/HTAWS, relief allows 500 ft / 2 SM.
+				// Daytime reduced minimums (500 ft / 2 SM) require both OpSpec A021 relief and NVG/HTAWS.
 				if ctx.AllowOpSpecA021Relief && nvgOrHtaws {
-					return WeatherMinimumRule{Category: "Non-mountainous local", Condition: "Day (with NVG/HTAWS)", MinCeilingFt: 500.0, MinVisibilitySM: 2.0, EquippedNVGHTAWS: true}
-				}
-				// By default if nvgOrHtaws is true without explicit OpSpec A021 relief, Python engine allows 500-2 for HEMS
-				if nvgOrHtaws {
-					return WeatherMinimumRule{Category: "Non-mountainous local", Condition: "Day (with NVG/HTAWS)", MinCeilingFt: 500.0, MinVisibilitySM: 2.0, EquippedNVGHTAWS: true}
+					return WeatherMinimumRule{Category: "Non-mountainous local", Condition: "Day (OpSpec A021 + NVG/HTAWS)", MinCeilingFt: 500.0, MinVisibilitySM: 2.0, EquippedNVGHTAWS: true}
 				}
 				return WeatherMinimumRule{Category: "Non-mountainous local", Condition: "Day (standard)", MinCeilingFt: 800.0, MinVisibilitySM: 2.0, EquippedNVGHTAWS: false}
 			}
@@ -41,8 +37,8 @@ func GetFAR135609Minimums(ctx models.RegulatoryContext) WeatherMinimumRule {
 
 		// Non-mountainous cross-country
 		if ctx.IsDay {
-			if nvgOrHtaws {
-				return WeatherMinimumRule{Category: "Non-mountainous cross-country", Condition: "Day (with NVG/HTAWS)", MinCeilingFt: 600.0, MinVisibilitySM: 2.0, EquippedNVGHTAWS: true}
+			if ctx.AllowOpSpecA021Relief && nvgOrHtaws {
+				return WeatherMinimumRule{Category: "Non-mountainous cross-country", Condition: "Day (OpSpec A021 + NVG/HTAWS)", MinCeilingFt: 600.0, MinVisibilitySM: 2.0, EquippedNVGHTAWS: true}
 			}
 			return WeatherMinimumRule{Category: "Non-mountainous cross-country", Condition: "Day (standard)", MinCeilingFt: 800.0, MinVisibilitySM: 3.0, EquippedNVGHTAWS: false}
 		}

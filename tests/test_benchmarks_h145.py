@@ -4,7 +4,7 @@ Validates operational edge cases against certified RFM tables:
 1. Nominal Lowland HEMS loop (GO).
 2. High-Density-Altitude Mountain Rescue Edge Case (NO-GO with OGE_HOVER_SCENE_DEFICIT).
 3. High-Headwind Fuel-Reserve Boundary Case (NO-GO with FAR_135_209_VFR_RESERVE_VIOLATION).
-4. Mountainous Night Weather Below Minimums (NO-GO with FAR_135_615_CEILING_BELOW_MINIMUMS).
+4. Mountainous Night Weather Below Minimums (NO-GO with FAR_135_609_CEILING_BELOW_MINIMUMS).
 """
 
 import pytest
@@ -323,8 +323,8 @@ def test_benchmark_weather_below_minimums(dispatch_engine):
     """Benchmark 4: Weather Below Minimums Edge Case.
     
     Mountainous Cross-Country Night mission with 900 ft ceiling / 2.0 SM visibility.
-    Under 14 CFR § 135.615 Table 1, Mountainous Night Cross-Country with HTAWS/NVG requires 1,000 ft / 3 SM.
-    Engine must deterministically reject the mission with NO-GO and FAR_135_615_CEILING_BELOW_MINIMUMS.
+    Under 14 CFR § 135.609 Table 1, Mountainous Night Cross-Country with HTAWS/NVG requires 1,000 ft / 3 SM.
+    Engine must deterministically reject the mission with NO-GO and FAR_135_609_CEILING_BELOW_MINIMUMS.
     """
     base = Waypoint(
         identifier="KASE",
@@ -388,7 +388,7 @@ def test_benchmark_weather_below_minimums(dispatch_engine):
 
     assert result.verdict == DispatchVerdict.NO_GO
     assert result.limiting_factor in (
-        LimitingFactor.FAR_135_615_CEILING_BELOW_MINIMUMS,
-        LimitingFactor.FAR_135_615_VISIBILITY_BELOW_MINIMUMS,
+        LimitingFactor.FAR_135_609_CEILING_BELOW_MINIMUMS,
+        LimitingFactor.FAR_135_609_VISIBILITY_BELOW_MINIMUMS,
     )
     assert "WEATHER VIOLATION" in result.limiting_description

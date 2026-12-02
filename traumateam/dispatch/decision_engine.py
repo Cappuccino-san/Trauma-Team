@@ -1,11 +1,11 @@
 """TraumaTeam High-Level Dispatch Feasibility Engine & Decision Interface."""
 
 from __future__ import annotations
-from typing import Dict, List, Optional
+from typing import Dict, List
 from traumateam.models.rfm import RFMAirframeSpec
 from traumateam.models.mission import MissionProfile, LegSpec, LegType, PayloadItem, Waypoint
-from traumateam.models.weather import CorridorWeather, METARObservation, WindsAloftLayer
-from traumateam.models.verdict import DispatchEvaluation, DispatchVerdict
+from traumateam.models.weather import CorridorWeather
+from traumateam.models.verdict import DispatchEvaluation
 from traumateam.performance.airframes.h145 import get_h145_rfm_spec
 from traumateam.performance.airframes.bell429 import get_bell429_rfm_spec
 from traumateam.performance.airframes.ec135p2plus import get_ec135p2plus_rfm_spec

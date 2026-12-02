@@ -227,9 +227,9 @@ func decodeLimitingFactorCode(code uint32) string {
 	case 9:
 		return "OEI_CAT_A_HELIPAD_DEFICIT"
 	case 10:
-		return "FAR_135_615_CEILING_BELOW_MINIMUMS"
+		return "FAR_135_609_CEILING_BELOW_MINIMUMS"
 	case 11:
-		return "FAR_135_615_VISIBILITY_BELOW_MINIMUMS"
+		return "FAR_135_609_VISIBILITY_BELOW_MINIMUMS"
 	case 12:
 		return "FAR_135_209_VFR_RESERVE_VIOLATION"
 	case 13:

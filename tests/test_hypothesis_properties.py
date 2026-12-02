@@ -7,8 +7,6 @@ Proves mathematical invariants and aerodynamic boundary conditions across contin
 4. Physical bounding of Center of Gravity within station coordinate convex hulls.
 """
 
-import pytest
-import math
 from hypothesis import given, strategies as st, settings, HealthCheck
 from traumateam.core.kinematics import solve_wind_triangle, WindVector
 from traumateam.core.atmosphere import density_altitude_ft

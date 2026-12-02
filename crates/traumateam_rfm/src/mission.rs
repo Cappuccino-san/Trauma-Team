@@ -15,7 +15,9 @@
 //! - 14 CFR § 135.209 VFR (20-min) / IFR (30-min) fuel reserve
 //! - 14 CFR § 135.267 crew duty-time limit (default 14.0 hr, CAUTION < 30 min margin)
 
-use crate::ffi::{compute_density_altitude_ft, compute_pressure_altitude_ft, solve_wind_triangle_native};
+use crate::ffi::{
+    compute_density_altitude_ft, compute_pressure_altitude_ft, solve_wind_triangle_native,
+};
 use crate::mass_balance::{compute_mass_and_balance, MassBalanceError, MassBalanceSnapshot};
 use crate::rfm::{DispatchVerdict, LimitingFactor, PayloadItem, RFMAirframeSpec, StationId};
 use crate::units::{Celsius, Feet, Kilograms, Millimeters};
@@ -199,7 +201,8 @@ pub fn evaluate_hems_mission(
     // 3. Atmospheric computation (ICAO Doc 7488/3)
     let lz_pa_ft = compute_pressure_altitude_ft(input.lz_elevation_ft, input.altimeter_inhg);
     let lz_da_ft = compute_density_altitude_ft(lz_pa_ft, input.oat_celsius);
-    let hosp_pa_ft = compute_pressure_altitude_ft(input.hospital_elevation_ft, input.altimeter_inhg);
+    let hosp_pa_ft =
+        compute_pressure_altitude_ft(input.hospital_elevation_ft, input.altimeter_inhg);
 
     let lz_pa = Feet::new(lz_pa_ft);
     let hosp_pa = Feet::new(hosp_pa_ft);
@@ -214,8 +217,12 @@ pub fn evaluate_hems_mission(
     )?;
     let phase_takeoff = phase_from_mb(&takeoff_mb, current_fuel_kg.max(0.0));
 
-    let ff_to = spec.get_cruise_fuel_flow(lz_pa, oat, takeoff_mb.gross_weight).get();
-    let loiter_ff_to = spec.get_loiter_fuel_flow(lz_pa, oat, takeoff_mb.gross_weight).get();
+    let ff_to = spec
+        .get_cruise_fuel_flow(lz_pa, oat, takeoff_mb.gross_weight)
+        .get();
+    let loiter_ff_to = spec
+        .get_loiter_fuel_flow(lz_pa, oat, takeoff_mb.gross_weight)
+        .get();
     let base_startup_burn = if input.base_startup_min > 0.0 {
         (input.base_startup_min / 60.0) * loiter_ff_to
     } else {
@@ -224,7 +231,9 @@ pub fn evaluate_hems_mission(
     current_fuel_kg -= base_startup_burn;
 
     // 5. Leg 1: Base -> LZ Transit + LZ Loiter + Cold Load & Turbine Restart
-    let rfm_tas_1 = spec.get_cruise_tas(lz_pa, oat, takeoff_mb.gross_weight).get();
+    let rfm_tas_1 = spec
+        .get_cruise_tas(lz_pa, oat, takeoff_mb.gross_weight)
+        .get();
     let eff_tas_1 = if input.max_allowable_speed_kts > 0.0 {
         rfm_tas_1.min(input.max_allowable_speed_kts)
     } else {
@@ -252,7 +261,8 @@ pub fn evaluate_hems_mission(
     current_fuel_kg -= leg1_transit_burn + lz_loiter_burn + lz_restart_burn;
 
     // 6. Phase 1: LZ Post-Patient Load Liftoff (Patient added strictly on Leg 2!)
-    let mut payloads_with_patient: Vec<PayloadItem> = Vec::with_capacity(crew_and_gear_payloads.len() + 1);
+    let mut payloads_with_patient: Vec<PayloadItem> =
+        Vec::with_capacity(crew_and_gear_payloads.len() + 1);
     payloads_with_patient.extend_from_slice(crew_and_gear_payloads);
     if input.patient_weight_kg > 0.0 {
         payloads_with_patient.push(PayloadItem::new(
@@ -278,8 +288,12 @@ pub fn evaluate_hems_mission(
     let lz_oge_margin = max_oge - lz_critical_gw_kg;
 
     // 7. Leg 2: LZ -> Hospital Transit (WITH Patient) + Hospital Loiter + Cold Unload & Restart
-    let ff_leg2 = spec.get_cruise_fuel_flow(lz_pa, oat, lz_mb.gross_weight).get();
-    let loiter_ff_leg2 = spec.get_loiter_fuel_flow(lz_pa, oat, lz_mb.gross_weight).get();
+    let ff_leg2 = spec
+        .get_cruise_fuel_flow(lz_pa, oat, lz_mb.gross_weight)
+        .get();
+    let loiter_ff_leg2 = spec
+        .get_loiter_fuel_flow(lz_pa, oat, lz_mb.gross_weight)
+        .get();
     let rfm_tas_2 = spec.get_cruise_tas(lz_pa, oat, lz_mb.gross_weight).get();
     let eff_tas_2 = if input.max_allowable_speed_kts > 0.0 {
         rfm_tas_2.min(input.max_allowable_speed_kts)
@@ -325,9 +339,15 @@ pub fn evaluate_hems_mission(
     let phase_hospital_departure = phase_from_mb(&hosp_mb, current_fuel_kg.max(0.0));
 
     // 9. Leg 3: Hospital -> Base Return Transit (NO Patient) + Optional Shutdown
-    let ff_leg3 = spec.get_cruise_fuel_flow(hosp_pa, oat, hosp_mb.gross_weight).get();
-    let loiter_ff_leg3 = spec.get_loiter_fuel_flow(hosp_pa, oat, hosp_mb.gross_weight).get();
-    let rfm_tas_3 = spec.get_cruise_tas(hosp_pa, oat, hosp_mb.gross_weight).get();
+    let ff_leg3 = spec
+        .get_cruise_fuel_flow(hosp_pa, oat, hosp_mb.gross_weight)
+        .get();
+    let loiter_ff_leg3 = spec
+        .get_loiter_fuel_flow(hosp_pa, oat, hosp_mb.gross_weight)
+        .get();
+    let rfm_tas_3 = spec
+        .get_cruise_tas(hosp_pa, oat, hosp_mb.gross_weight)
+        .get();
     let eff_tas_3 = if input.max_allowable_speed_kts > 0.0 {
         rfm_tas_3.min(input.max_allowable_speed_kts)
     } else {
@@ -372,9 +392,13 @@ pub fn evaluate_hems_mission(
     };
 
     // 11. 14 CFR § 135.267 Crew Duty-Time Compliance
-    let total_distance_nm = input.leg1_distance_nm + input.leg2_distance_nm + input.leg3_distance_nm;
-    let total_flight_time_min =
-        leg1_ete_min + leg2_ete_min + leg3_ete_min + input.lz_loiter_min + input.hospital_loiter_min;
+    let total_distance_nm =
+        input.leg1_distance_nm + input.leg2_distance_nm + input.leg3_distance_nm;
+    let total_flight_time_min = leg1_ete_min
+        + leg2_ete_min
+        + leg3_ete_min
+        + input.lz_loiter_min
+        + input.hospital_loiter_min;
     let total_ground_time_min = input.base_startup_min
         + input.cold_load_restart_min
         + input.cold_unload_restart_min

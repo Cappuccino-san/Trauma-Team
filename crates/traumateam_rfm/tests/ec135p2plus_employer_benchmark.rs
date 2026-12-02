@@ -18,12 +18,28 @@ use traumateam_rfm::{
 /// - LZ Environment: 2,500 ft elevation, OAT 65°F (18.333°C)
 /// - Crew: 436 lbs total | Patient: 290 lbs (loaded at LZ, unloaded at Hospital)
 /// - Crew Duty Elapsed: 10.9 hr (14.0 hr limit per 14 CFR § 135.267)
-fn build_employer_input(use_statute_miles: bool, aux_tank: bool, strict_mode: bool) -> HemsMissionInput {
+fn build_employer_input(
+    use_statute_miles: bool,
+    aux_tank: bool,
+    strict_mode: bool,
+) -> HemsMissionInput {
     let oat_c = Celsius::from_fahrenheit(65.0).get(); // 18.333333°C
     let fuel_kg = gallons_to_jet_a_kg(187.0, Celsius::new(oat_c)).get();
-    let d1 = if use_statute_miles { sm_to_nm(95.0) } else { 95.0 };
-    let d2 = if use_statute_miles { sm_to_nm(67.0) } else { 67.0 };
-    let d3 = if use_statute_miles { sm_to_nm(42.0) } else { 42.0 };
+    let d1 = if use_statute_miles {
+        sm_to_nm(95.0)
+    } else {
+        95.0
+    };
+    let d2 = if use_statute_miles {
+        sm_to_nm(67.0)
+    } else {
+        67.0
+    };
+    let d3 = if use_statute_miles {
+        sm_to_nm(42.0)
+    } else {
+        42.0
+    };
 
     HemsMissionInput {
         base_elevation_ft: 2500.0,
@@ -95,17 +111,28 @@ fn test_employer_scenario_nm_standard_tank_flags_tank_and_duty() {
 
     // 187 gal @ 65°F -> ~567.33 kg > 547.5 kg standard usable capacity
     assert_eq!(eval.verdict, DispatchVerdict::NoGo);
-    assert_eq!(eval.limiting_factor, LimitingFactor::FuelTankCapacityExceeded);
+    assert_eq!(
+        eval.limiting_factor,
+        LimitingFactor::FuelTankCapacityExceeded
+    );
     assert_ne!(eval.violations_mask & VIOLATION_FUEL_TANK_CAPACITY, 0);
     assert_ne!(eval.violations_mask & VIOLATION_CREW_DUTY, 0);
-    assert_relative_eq!(eval.usable_fuel_capacity_kg, EC135_P2PLUS_STD_USABLE_FUEL_KG, epsilon = 1e-6);
+    assert_relative_eq!(
+        eval.usable_fuel_capacity_kg,
+        EC135_P2PLUS_STD_USABLE_FUEL_KG,
+        epsilon = 1e-6
+    );
     assert!(eval.fuel_tank_excess_kg > 19.0 && eval.fuel_tank_excess_kg < 21.0);
 
     // Duty time in NM mode: 10.9 + (204/110) + (78/60) = 14.054545 hr
     assert_relative_eq!(eval.total_distance_nm, 204.0, epsilon = 1e-6);
     assert_relative_eq!(eval.effective_tas_kts, 110.0, epsilon = 1e-6);
     assert!(eval.rfm_cruise_tas_kts > 125.0);
-    assert_relative_eq!(eval.projected_duty_hr, 10.9 + (204.0 / 110.0) + (78.0 / 60.0), epsilon = 1e-6);
+    assert_relative_eq!(
+        eval.projected_duty_hr,
+        10.9 + (204.0 / 110.0) + (78.0 / 60.0),
+        epsilon = 1e-6
+    );
     assert!(eval.projected_duty_hr > 14.05 && eval.projected_duty_hr < 14.06);
     assert_relative_eq!(eval.hot_load_savings_required_min, 3.2727, epsilon = 1e-2);
 }
@@ -119,22 +146,45 @@ fn test_employer_scenario_nm_with_aux_tank_fails_far_135_267_duty() {
     let eval = evaluate_hems_mission(&spec, &input, &crew).expect("evaluation must succeed");
 
     assert_eq!(eval.verdict, DispatchVerdict::NoGo);
-    assert_eq!(eval.limiting_factor, LimitingFactor::Far135_267CrewDutyExceeded);
+    assert_eq!(
+        eval.limiting_factor,
+        LimitingFactor::Far135_267CrewDutyExceeded
+    );
     assert_eq!(eval.fuel_tank_excess_kg, 0.0);
-    assert_relative_eq!(eval.usable_fuel_capacity_kg, EC135_P2PLUS_AUX_USABLE_FUEL_KG, epsilon = 1e-6);
-    assert!(eval.lz_oge_margin_kg > 100.0, "EC135 P2+ must have positive OGE margin at 2500 ft / 65F");
-    assert!(eval.reserve_margin_kg > 100.0, "Must clear 20-min VFR reserve with ample fuel");
+    assert_relative_eq!(
+        eval.usable_fuel_capacity_kg,
+        EC135_P2PLUS_AUX_USABLE_FUEL_KG,
+        epsilon = 1e-6
+    );
+    assert!(
+        eval.lz_oge_margin_kg > 100.0,
+        "EC135 P2+ must have positive OGE margin at 2500 ft / 65F"
+    );
+    assert!(
+        eval.reserve_margin_kg > 100.0,
+        "Must clear 20-min VFR reserve with ample fuel"
+    );
 
     // Patient weight step-change verification:
     // Takeoff has NO patient; LZ departure ADDS 290 lbs (131.54 kg); Hospital departure REMOVES patient.
     let expected_patient_kg = Kilograms::from_lbs(290.0).get();
     let fuel_burned_leg1 = eval.phase_takeoff.fuel_kg - eval.phase_lz_departure.fuel_kg;
-    let gw_delta_to_to_lz = eval.phase_lz_departure.gross_weight_kg - eval.phase_takeoff.gross_weight_kg;
-    assert_relative_eq!(gw_delta_to_to_lz, expected_patient_kg - fuel_burned_leg1, epsilon = 1e-4);
+    let gw_delta_to_to_lz =
+        eval.phase_lz_departure.gross_weight_kg - eval.phase_takeoff.gross_weight_kg;
+    assert_relative_eq!(
+        gw_delta_to_to_lz,
+        expected_patient_kg - fuel_burned_leg1,
+        epsilon = 1e-4
+    );
 
     let fuel_burned_leg2 = eval.phase_lz_departure.fuel_kg - eval.phase_hospital_departure.fuel_kg;
-    let gw_delta_lz_to_hosp = eval.phase_lz_departure.gross_weight_kg - eval.phase_hospital_departure.gross_weight_kg;
-    assert_relative_eq!(gw_delta_lz_to_hosp, expected_patient_kg + fuel_burned_leg2, epsilon = 1e-4);
+    let gw_delta_lz_to_hosp =
+        eval.phase_lz_departure.gross_weight_kg - eval.phase_hospital_departure.gross_weight_kg;
+    assert_relative_eq!(
+        gw_delta_lz_to_hosp,
+        expected_patient_kg + fuel_burned_leg2,
+        epsilon = 1e-4
+    );
     assert_relative_eq!(eval.restart_fuel_burn_kg, 20.0, epsilon = 1e-6); // 2 cold restarts x 10 kg
 }
 
@@ -182,7 +232,10 @@ fn test_far_135_267_duty_boundary_1399_vs_1401() {
     let over = evaluate_hems_mission(&spec, &base, &crew).unwrap();
     assert_eq!(over.verdict, DispatchVerdict::NoGo);
     assert!(!over.is_feasible);
-    assert_eq!(over.limiting_factor, LimitingFactor::Far135_267CrewDutyExceeded);
+    assert_eq!(
+        over.limiting_factor,
+        LimitingFactor::Far135_267CrewDutyExceeded
+    );
     assert_relative_eq!(over.projected_duty_hr, 14.01, epsilon = 1e-6);
 }
 
@@ -194,7 +247,10 @@ fn test_strict_missing_data_mode_fails_closed() {
 
     let eval = evaluate_hems_mission(&spec, &input, &crew).unwrap();
     assert_eq!(eval.verdict, DispatchVerdict::NoGo);
-    assert_eq!(eval.limiting_factor, LimitingFactor::MissingRequiredAircraftData);
+    assert_eq!(
+        eval.limiting_factor,
+        LimitingFactor::MissingRequiredAircraftData
+    );
     assert_ne!(eval.violations_mask & VIOLATION_MISSING_DATA, 0);
 }
 

@@ -3,27 +3,11 @@ package regulations
 import (
 	"fmt"
 	"math"
+	"strings"
 	"time"
 	"traumateam/weather_ingest/pkg/models"
+	stationdb "traumateam/weather_ingest/pkg/stations"
 )
-
-var stationCoords = map[string]models.GeoCoordinate{
-	"KAPA": {Latitude: 39.57, Longitude: -104.85},
-	"KDEN": {Latitude: 39.86, Longitude: -104.67},
-	"KLXV": {Latitude: 39.22, Longitude: -106.31},
-	"KASE": {Latitude: 39.22, Longitude: -106.87},
-	"KBJC": {Latitude: 39.91, Longitude: -105.12},
-	"KCOS": {Latitude: 38.81, Longitude: -104.70},
-	"KPUB": {Latitude: 38.29, Longitude: -104.50},
-	"KCYS": {Latitude: 41.15, Longitude: -104.81},
-	"CYS":  {Latitude: 41.15, Longitude: -104.81},
-	"AKO":  {Latitude: 40.17, Longitude: -103.22},
-	"SNY":  {Latitude: 41.14, Longitude: -102.98},
-	"KBOS": {Latitude: 42.36, Longitude: -71.01},
-	"KMHT": {Latitude: 42.93, Longitude: -71.44},
-	"KPWM": {Latitude: 43.65, Longitude: -70.31},
-	"KPVD": {Latitude: 41.72, Longitude: -71.43},
-}
 
 // PointInPolygon tests if a coordinate is inside a polygon using ray casting.
 func pointInPolygon(pt models.GeoCoordinate, poly []models.GeoCoordinate) bool {
@@ -89,6 +73,40 @@ func corridorIntersects(waypoints []models.GeoCoordinate, poly []models.GeoCoord
 	return false
 }
 
+// BuildMissingWeatherReport constructs a fail-closed DISQUALIFIED compliance report
+// when one or more requested corridor stations lack valid weather reporting.
+func BuildMissingWeatherReport(missingStations []string, ctx models.RegulatoryContext) models.ComplianceReport {
+	now := time.Now().UTC()
+	rule := GetFAR135609Minimums(ctx)
+	legalCite := FormatLegalCitation(rule)
+
+	explanation := "Corridor evaluation rejected: no valid weather reporting stations available for flight path (14 CFR § 135.609 / § 135.611)"
+	auditEntry := "ERROR: Empty corridor stations provided; cannot verify regulatory compliance"
+	if len(missingStations) > 0 {
+		joined := strings.Join(missingStations, ", ")
+		explanation = fmt.Sprintf("DISQUALIFIED (Fail-Closed): Missing weather reporting for corridor station(s): %s (14 CFR § 135.609 / § 135.611)", joined)
+		auditEntry = fmt.Sprintf("FAIL-CLOSED: No valid METAR weather available for station(s): %s", joined)
+	}
+
+	return models.ComplianceReport{
+		IsCompliant:          false,
+		Verdict:              models.VerdictDisqualified,
+		LimitingFactor:       models.LimitNoWeatherWithin15NM,
+		LegalRuleApplied:     legalCite,
+		WorstCeilingFt:       0,
+		WorstVisibilitySM:    0,
+		MinRequiredCeilingFt: rule.MinCeilingFt,
+		MinRequiredVisSM:     rule.MinVisibilitySM,
+		CeilingMarginFt:      -rule.MinCeilingFt,
+		VisMarginSM:          -rule.MinVisibilitySM,
+		Explanation:          explanation,
+		StationReports:       []models.StationComplianceReport{},
+		ActiveHazards:        []models.WeatherHazard{},
+		EvaluationTimeUTC:    now.Format(time.RFC3339),
+		AuditTrace:           []string{auditEntry},
+	}
+}
+
 // EvaluateCorridorCompliance executes the multi-stage deterministic compliance evaluation.
 func EvaluateCorridorCompliance(
 	stations []models.METAR,
@@ -103,23 +121,7 @@ func EvaluateCorridorCompliance(
 	legalCite := FormatLegalCitation(rule)
 
 	if len(stations) == 0 {
-		return models.ComplianceReport{
-			IsCompliant:          false,
-			Verdict:              models.VerdictDisqualified,
-			LimitingFactor:       models.LimitNoWeatherWithin15NM,
-			LegalRuleApplied:     legalCite,
-			WorstCeilingFt:       0,
-			WorstVisibilitySM:    0,
-			MinRequiredCeilingFt: rule.MinCeilingFt,
-			MinRequiredVisSM:     rule.MinVisibilitySM,
-			CeilingMarginFt:      -rule.MinCeilingFt,
-			VisMarginSM:          -rule.MinVisibilitySM,
-			Explanation:          "Corridor evaluation rejected: no valid weather reporting stations available for flight path (14 CFR § 135.609 / § 135.611)",
-			StationReports:       []models.StationComplianceReport{},
-			ActiveHazards:        []models.WeatherHazard{},
-			EvaluationTimeUTC:    now.Format(time.RFC3339),
-			AuditTrace:           []string{"ERROR: Empty corridor stations provided; cannot verify regulatory compliance"},
-		}
+		return BuildMissingWeatherReport(nil, ctx)
 	}
 
 	worstCeil := math.Inf(1)
@@ -129,7 +131,7 @@ func EvaluateCorridorCompliance(
 	corridorPts := make([]models.GeoCoordinate, 0)
 
 	for _, st := range stations {
-		if pt, ok := stationCoords[st.StationID]; ok {
+		if pt, ok := stationdb.Coordinate(st.StationID); ok {
 			corridorPts = append(corridorPts, pt)
 		}
 

@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { wsRouter } from '../websocket';
+  import { wsRouter, connectionState } from '../websocket';
   import {
+    ClientAction,
     ServerEvent,
     type ServerEnvelope,
     type METAR,
@@ -391,6 +392,23 @@
       metadata: { evaluator: 'USER_CUSTOM_SIMULATION' }
     };
     wsRouter.routeEnvelope(vEnv);
+
+    // 5. Propagate injected preset to Go WebSocket hub so sibling consoles stay synchronized
+    if ($connectionState === 'CONNECTED') {
+      wsRouter.sendEnvelope({
+        action: ClientAction.INJECT_PRESET,
+        request_id: `inject-preset-${Date.now()}`,
+        params: {
+          preset: {
+            name: data.name || 'Custom Scenario',
+            stations: Array.isArray(data.stations) ? data.stations : undefined,
+            hazards: Array.isArray(data.hazards) ? data.hazards : undefined,
+            corridor: data.corridor,
+            regulatory_context: data.regulatory_context
+          }
+        }
+      });
+    }
   }
 
   function applyJsonPreset() {

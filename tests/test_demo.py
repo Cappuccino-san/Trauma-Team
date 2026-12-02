@@ -15,10 +15,10 @@ from traumateam.models.verdict import DispatchVerdict, LimitingFactor
 
 
 def test_scenario_suite_registry():
-    """Verify all 5 scenarios are registered with valid metadata."""
+    """Verify all 6 scenarios are registered with valid metadata."""
     suite = get_scenario_suite()
-    assert len(suite) == 5
-    for sid in range(1, 6):
+    assert len(suite) == 6
+    for sid in range(1, 7):
         assert sid in suite
         defn = suite[sid]
         assert defn.scenario_id == sid
@@ -53,7 +53,7 @@ def test_scenario_3_convective_sigmet_ceiling_bust():
     res = execute_scenario(3)
     assert res.passed is True
     assert res.actual_verdict == DispatchVerdict.NO_GO.value
-    assert res.actual_limiting_factor == LimitingFactor.FAR_135_615_CEILING_BELOW_MINIMUMS.value
+    assert res.actual_limiting_factor == LimitingFactor.FAR_135_609_CEILING_BELOW_MINIMUMS.value
     assert "14 CFR § 135.609" in res.evaluation.limiting_description
     assert "400 ft" in res.evaluation.limiting_description
 
@@ -79,6 +79,17 @@ def test_scenario_5_lateral_cg_asymmetry():
     assert "right of boundary" in res.evaluation.limiting_description
 
 
+def test_scenario_6_ec135_duty_clock():
+    """Scenario 6: Airbus EC135 P2+ multi-leg transfer breaches 14 CFR § 135.267 crew duty ceiling."""
+    res = execute_scenario(6)
+    assert res.passed is True
+    assert res.actual_verdict == DispatchVerdict.NO_GO.value
+    assert res.actual_limiting_factor == LimitingFactor.FAR_135_267_CREW_DUTY_EXCEEDED.value
+    assert "EC135 P2+" in res.evaluation.airframe_type
+    assert res.evaluation.projected_duty_hr > 14.0
+    assert res.evaluation.hot_load_savings_required_min > 0.0
+
+
 def test_demo_cli_help(capsys):
     """Verify traumateam-demo --help exits cleanly with code 0."""
     with pytest.raises(SystemExit) as excinfo:
@@ -101,7 +112,8 @@ def test_demo_cli_all_text_mode(capsys):
     assert "[SCENARIO 3] Convective SIGMET & Ceiling Bust" in captured.out
     assert "[SCENARIO 4] Severe Headwind & Fuel Reserve Margin Exhaustion" in captured.out
     assert "[SCENARIO 5] Lateral & Longitudinal CG Asymmetry" in captured.out
-    assert "ALL 5 SCENARIOS VERIFIED DETERMINISTICALLY" in captured.out
+    assert "[SCENARIO 6] EC135 P2+ Multi-Leg & FAR 135.267 Duty" in captured.out
+    assert "ALL 6 SCENARIOS VERIFIED DETERMINISTICALLY" in captured.out
 
 
 def test_demo_cli_single_scenario(capsys):
@@ -114,13 +126,14 @@ def test_demo_cli_single_scenario(capsys):
 
 
 def test_demo_cli_json_mode(capsys):
-    """Verify running with --json emits valid JSON containing all 5 scenario results."""
+    """Verify running with --json emits valid JSON containing all 6 scenario results."""
     exit_code = main(["--all", "--json"])
     assert exit_code == 0
     captured = capsys.readouterr()
     payload = json.loads(captured.out)
     assert payload["all_passed"] is True
-    assert len(payload["scenarios"]) == 5
+    assert len(payload["scenarios"]) == 6
     assert payload["scenarios"][0]["actual_verdict"] == "GO"
     assert payload["scenarios"][1]["actual_verdict"] == "NO-GO"
     assert payload["scenarios"][1]["actual_limiting_factor"] == "OGE_HOVER_SCENE_DEFICIT"
+    assert payload["scenarios"][5]["actual_limiting_factor"] == "FAR_135_267_CREW_DUTY_EXCEEDED"

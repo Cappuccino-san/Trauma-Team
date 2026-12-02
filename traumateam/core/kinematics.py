@@ -7,7 +7,6 @@ for wind-corrected groundspeed (GS), wind correction angle (WCA), and leg time e
 from __future__ import annotations
 import math
 from dataclasses import dataclass
-from .units import NM_TO_METERS, METERS_TO_FEET
 
 EARTH_RADIUS_NM = 3440.065  # ICAO mean Earth radius in nautical miles
 

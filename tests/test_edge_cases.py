@@ -25,7 +25,6 @@ from traumateam.models.weather import (
 )
 from traumateam.models.verdict import DispatchVerdict, LimitingFactor
 from traumateam.performance.airframes.h145 import get_h145_rfm_spec
-from traumateam.performance.airframes.bell429 import get_bell429_rfm_spec
 from traumateam.performance.mass_balance import compute_mass_and_balance
 from traumateam.regulations.fuel_reserves import evaluate_fuel_reserves
 from traumateam.weather_terrain.terrain_clearance import evaluate_terrain_and_obstacles
@@ -219,7 +218,7 @@ def test_corridor_weather_hazards_intermediates_and_winds_wrap_around():
     assert verdict_inter.verdict == DispatchVerdict.NO_GO
     assert verdict_inter.worst_ceiling_ft == 450.0
     assert verdict_inter.worst_vis_sm == 1.5
-    assert verdict_inter.limiting_factor == LimitingFactor.FAR_135_615_CEILING_BELOW_MINIMUMS
+    assert verdict_inter.limiting_factor == LimitingFactor.FAR_135_609_CEILING_BELOW_MINIMUMS
 
     # 3. Active SEVERE SIGMET overrides VFR ceiling/visibility with SEVERE_WEATHER_HAZARD
     corridor_sigmet = CorridorWeather(

@@ -2,6 +2,7 @@ package noaa
 
 import (
 	"context"
+	"errors"
 	"math"
 	"testing"
 	"time"
@@ -325,5 +326,45 @@ func TestWeatherFeedClient_PreloadedFixtures(t *testing.T) {
 	}
 	if len(hazards) < 2 {
 		t.Errorf("expected at least 2 active hazards preloaded, got %d", len(hazards))
+	}
+}
+
+func TestWeatherFeedClient_FailClosedUnknownStation(t *testing.T) {
+	client := NewWeatherFeedClient()
+	ctx := context.Background()
+
+	for _, unknown := range []string{"ZZZZ", "KXYZ"} {
+		if m, err := client.GetMETAR(ctx, unknown); !errors.Is(err, ErrStationNotFound) || m != nil {
+			t.Errorf("expected ErrStationNotFound for GetMETAR(%s), got metar=%v err=%v", unknown, m, err)
+		}
+		if taf, err := client.GetTAF(ctx, unknown); !errors.Is(err, ErrStationNotFound) || taf != nil {
+			t.Errorf("expected ErrStationNotFound for GetTAF(%s), got taf=%v err=%v", unknown, taf, err)
+		}
+		if w, err := client.GetWindsAloft(ctx, unknown); !errors.Is(err, ErrStationNotFound) || w != nil {
+			t.Errorf("expected ErrStationNotFound for GetWindsAloft(%s), got winds=%v err=%v", unknown, w, err)
+		}
+	}
+}
+
+func TestParseMETAR_UsesStationElevationForPADA(t *testing.T) {
+	// Leadville KLXV (9,927 ft MSL, A2970, 28C) must reflect mountain PA (~10,132 ft) & DA (~13,760+ ft), not sea level
+	klxv, err := ParseMETAR(FixtureMETAR_KLXV)
+	if err != nil {
+		t.Fatalf("ParseMETAR KLXV failed: %v", err)
+	}
+	if klxv.PressureAltitudeFt < 10050.0 || klxv.PressureAltitudeFt > 10250.0 {
+		t.Errorf("expected KLXV PA ~10132 ft, got %.2f ft", klxv.PressureAltitudeFt)
+	}
+	if klxv.DensityAltitudeFt < 13500.0 || klxv.DensityAltitudeFt > 14200.0 {
+		t.Errorf("expected KLXV DA ~13765 ft, got %.2f ft", klxv.DensityAltitudeFt)
+	}
+
+	// Explicit elevation override via ParseMETARWithElevation
+	custom, err := ParseMETARWithElevation("KTEST 050550Z 18010KT 10SM CLR 20/05 A2992", 5000.0)
+	if err != nil {
+		t.Fatalf("ParseMETARWithElevation failed: %v", err)
+	}
+	if math.Abs(custom.PressureAltitudeFt-5001.16) > 2.0 {
+		t.Errorf("expected custom PA ~5001 ft, got %.2f ft", custom.PressureAltitudeFt)
 	}
 }

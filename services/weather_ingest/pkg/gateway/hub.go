@@ -48,8 +48,9 @@ func (h *Hub) Run() {
 		case client := <-h.register:
 			h.mu.Lock()
 			h.clients[client] = true
+			activeCount := len(h.clients)
 			h.mu.Unlock()
-			log.Printf("[WebSocket Hub] Client connected. Total active: %d", len(h.clients))
+			log.Printf("[WebSocket Hub] Client connected. Total active: %d", activeCount)
 
 		case client := <-h.unregister:
 			h.mu.Lock()
@@ -57,18 +58,17 @@ func (h *Hub) Run() {
 				delete(h.clients, client)
 				client.closeSend()
 			}
+			activeCount := len(h.clients)
 			h.mu.Unlock()
-			log.Printf("[WebSocket Hub] Client disconnected. Total active: %d", len(h.clients))
+			log.Printf("[WebSocket Hub] Client disconnected. Total active: %d", activeCount)
 
 		case item := <-h.broadcast:
 			var slow []*Client
 			h.mu.RLock()
 			for client := range h.clients {
 				if client.IsSubscribed(item.topic) {
-					select {
-					case client.send <- item.message:
-					default:
-						// Buffer full: queue for safe ejection outside of RLock
+					if !client.trySend(item.message) {
+						// Buffer full or client closed: queue for safe ejection outside of RLock
 						slow = append(slow, client)
 					}
 				}

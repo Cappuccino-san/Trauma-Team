@@ -89,18 +89,25 @@ jobs:
       - name: Install Dependencies
         run: uv sync --extra dev --python ${{ matrix.python-version }}
 
+      - name: Run Python Linter & Typecheck (ruff & mypy)
+        run: |
+          uv run --no-sync ruff check traumateam tests demo_dispatch.py
+          uv run --no-sync mypy traumateam
+
       - name: Run Pytest & Hypothesis Suite
-        run: uv run --extra dev pytest -v
+        run: uv run --no-sync pytest -v
 
       - name: Verify CLI Entry Points
         run: |
-          uv run traumateam --help
-          uv run traumateam airframe --type H145
-          uv run traumateam regulations
-          uv run traumateam regulations --mountainous --night --no-nvg
-          uv run traumateam dispatch --airframe H145
-          uv run traumateam-demo
-          uv run python demo_dispatch.py
+          uv run --no-sync traumateam --help
+          uv run --no-sync traumateam airframe --type H145
+          uv run --no-sync traumateam airframe --type EC135P2+
+          uv run --no-sync traumateam regulations
+          uv run --no-sync traumateam regulations --mountainous --night --no-nvg
+          uv run --no-sync traumateam dispatch --airframe H145
+          uv run --no-sync traumateam dispatch --airframe EC135P2+ --fuel 300 --base-elev 1000 --scene-elev 1000 --hospital-elev 1000
+          uv run --no-sync traumateam-demo
+          uv run --no-sync python demo_dispatch.py
 
   frontend-svelte:
     name: Svelte 5 Dispatcher Console
@@ -112,7 +119,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: 'npm'
           cache-dependency-path: frontend/package-lock.json
 
@@ -131,3 +138,45 @@ jobs:
       - name: Build Production Assets
         working-directory: frontend
         run: npm run build
+
+  docker-smoke:
+    name: Docker Compose Full-Stack Smoke Test
+    runs-on: ubuntu-latest
+    needs: [rust-core, go-gateway, frontend-svelte]
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Build & Launch Docker Compose Stack
+        run: |
+          docker compose build
+          docker compose up -d
+
+      - name: Wait for Healthy Containers & Verify Endpoints
+        run: |
+          for svc in traumateam-gateway traumateam-ui; do
+            echo "Waiting for $svc to report healthy..."
+            for i in $(seq 1 30); do
+              status=$(docker inspect --format='{{.State.Health.Status}}' "$svc" 2>/dev/null || echo "starting")
+              if [ "$status" = "healthy" ]; then
+                echo "$svc is healthy!"
+                break
+              fi
+              if [ "$i" -eq 30 ]; then
+                echo "Timed out waiting for $svc (last status: $status)"
+                docker compose logs
+                exit 1
+              fi
+              sleep 2
+            done
+          done
+          curl -fsS http://127.0.0.1:8080/healthz
+          curl -fsS "http://127.0.0.1:8080/api/v1/stations" | grep -q "KLXV"
+          curl -fsS "http://127.0.0.1:8080/api/v1/conditions?station=KLXV" | grep -q "KLXV"
+          curl -fsS "http://127.0.0.1:8080/api/v1/kinematics?station=KLXV" | grep -q "OGE_HOVER_SCENE_DEFICIT"
+          curl -fsS http://127.0.0.1:5173/ >/dev/null
+          curl -fsS http://127.0.0.1:5173/api/v1/stations | grep -q "KLXV"
+
+      - name: Tear Down Docker Compose Stack
+        if: always()
+        run: docker compose down -v

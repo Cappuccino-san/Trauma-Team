@@ -194,6 +194,7 @@ export class TraumaTeamWebSocketRouter {
 
   public disconnect(): void {
     this.autoReconnect = false;
+    this.reconnectAttempts = 0;
     this.clearTimers();
     if (this.ws) {
       this.ws.onclose = null;
@@ -550,7 +551,7 @@ export class TraumaTeamWebSocketRouter {
     );
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = null;
-      this.connect();
+      this.connect(undefined, { userInitiated: true, autoReconnect: this.autoReconnect });
     }, expDelay);
   }
 

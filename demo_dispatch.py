@@ -4,12 +4,13 @@ A safety-critical Helicopter Emergency Medical Services (HEMS) dispatch decision
 engine simulation suite under FAA 14 CFR Part 135 Subpart L and OEM Rotorcraft
 Flight Manual (RFM) physics.
 
-Covers 5 distinct operational scenarios:
+Covers 6 distinct operational scenarios:
 1. Nominal Lowland Dispatch (Airbus H145, Denver Metro, VMC, balanced CG) -> GO
 2. High Density Altitude Mountain Rescue (Airbus H145, Leadville 3V2, DA > 12,000 ft, OGE hover deficit) -> NO-GO with defueling mitigation
 3. Convective SIGMET & Ceiling Bust (Bell 429, Front Range, ceiling 400 ft below FAR 135.609 minimums) -> NO-GO with regulatory citation
 4. Severe Headwind & Fuel Reserve Margin Exhaustion (Airbus H145, 45 kt adverse headwind, landing fuel below FAR 135.209 reserve) -> NO-GO with deficit calculation
 5. Lateral & Longitudinal CG Asymmetry (Bell 429, external hoist & boom arm exceeding RFM envelope) -> NO-GO with envelope boundary calculation
+6. EC135 P2+ Multi-Leg & FAR 135.267 Crew Duty Limit (Airbus EC135 P2+, cold-load/unload ground delays breaching 14.0 hr statutory duty ceiling) -> NO-GO with hot-load mitigation
 """
 
 from __future__ import annotations
@@ -17,11 +18,12 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from typing import Any, Dict, List, Optional
 
+from traumateam.core.units import fahrenheit_to_celsius, gallons_to_kg, lbs_to_kg_val
 from traumateam.dispatch.decision_engine import TraumaTeamDispatchEngine
-from traumateam.models.mission import MissionProfile, PayloadItem, Waypoint
+from traumateam.models.mission import LegSpec, LegType, MissionProfile, PayloadItem, Waypoint
 from traumateam.models.rfm import StationArm
 from traumateam.models.verdict import DispatchEvaluation, DispatchVerdict, LimitingFactor
 from traumateam.models.weather import (
@@ -104,6 +106,8 @@ class ScenarioExecutionResult:
             "total_fuel_burn_kg": round(self.evaluation.total_fuel_burn_kg, 1),
             "landing_reserve_fuel_kg": round(self.evaluation.landing_reserve_fuel_kg, 1),
             "reserve_margin_minutes": round(self.evaluation.reserve_margin_minutes, 1),
+            "projected_duty_hr": round(self.evaluation.projected_duty_hr, 2),
+            "duty_margin_min": round(self.evaluation.duty_margin_min, 1),
             "limiting_description": self.evaluation.limiting_description,
             "mitigation_actions": self.evaluation.mitigation_actions,
         }
@@ -223,7 +227,7 @@ def build_scenario_2(engine: TraumaTeamDispatchEngine) -> tuple[str, MissionProf
 def build_scenario_3(engine: TraumaTeamDispatchEngine) -> tuple[str, MissionProfile, CorridorWeather, float, float]:
     """Scenario 3: Convective SIGMET & Ceiling Bust (Bell 429, Front Range thunderstorm corridor).
     Observed cloud ceiling 600 ft AGL is 400 ft below FAR 135.609 Table 1 mountainous cross-country minimum of 1000 ft.
-    Outcome: NO-GO (FAR_135_615_CEILING_BELOW_MINIMUMS).
+    Outcome: NO-GO (FAR_135_609_CEILING_BELOW_MINIMUMS).
     """
     base = Waypoint(identifier="KBJC", name="Rocky Mountain Metropolitan Airport", lat=39.9088, lon=-105.1172, elevation_ft=5673.0)
     scene = Waypoint(identifier="NEDERLAND", name="Nederland Peak Trauma Scene", lat=39.9614, lon=-105.5108, elevation_ft=8230.0)
@@ -412,12 +416,129 @@ def build_scenario_5(engine: TraumaTeamDispatchEngine) -> tuple[str, MissionProf
     return "BELL429", mission, wx, 29.95, 18.0
 
 
+def build_scenario_6(engine: TraumaTeamDispatchEngine) -> tuple[str, MissionProfile, CorridorWeather, float, float]:
+    """Scenario 6: Airbus EC135 P2+ Multi-Leg & FAR 135.267 Crew Duty Limit (10.9 hr elapsed, cold load/unload).
+    Outcome: NO-GO (FAR_135_267_CREW_DUTY_EXCEEDED with hot-load savings recommendation)
+    """
+    oat_c = fahrenheit_to_celsius(65.0)
+    fuel_kg = gallons_to_kg(187.0, oat_c=oat_c)
+    crew_kg = lbs_to_kg_val(436.0)
+    patient_kg = lbs_to_kg_val(290.0)
+
+    wp_base = Waypoint(identifier="BASE", name="HEMS Base", lat=39.0, lon=-105.0, elevation_ft=2500.0)
+    wp_lz = Waypoint(identifier="LZ", name="Scene LZ", lat=39.0, lon=-106.0, elevation_ft=2500.0)
+    wp_hosp = Waypoint(identifier="HOSP", name="Trauma Center", lat=39.5, lon=-105.5, elevation_ft=2500.0)
+
+    payloads = [
+        PayloadItem(item_id="PILOT", name="Pilot RH", station_id="PILOT_RH", weight_kg=crew_kg * 0.43, loaded_at_leg=0),
+        PayloadItem(item_id="NURSE", name="Nurse LH", station_id="CREW_ATTENDANT_LH", weight_kg=crew_kg * 0.285, loaded_at_leg=0),
+        PayloadItem(item_id="MEDIC", name="Medic RH", station_id="CREW_ATTENDANT_RH", weight_kg=crew_kg * 0.285, loaded_at_leg=0),
+        PayloadItem(
+            item_id="PATIENT",
+            name="Trauma Patient (290 lbs)",
+            station_id="PRIMARY_PATIENT_LITTER",
+            weight_kg=patient_kg,
+            loaded_at_leg=2,
+            unloaded_at_leg=4,
+        ),
+    ]
+
+    legs = [
+        LegSpec(
+            leg_index=1,
+            name="Base -> LZ Transit (95 NM)",
+            leg_type=LegType.TRANSIT,
+            origin=wp_base,
+            destination=wp_lz,
+            planned_cruise_altitude_msl_ft=3500.0,
+            explicit_distance_nm=95.0,
+        ),
+        LegSpec(
+            leg_index=2,
+            name="LZ Loiter + Cold Load & Restart",
+            leg_type=LegType.SCENE_OPERATIONS,
+            origin=wp_lz,
+            destination=wp_lz,
+            planned_cruise_altitude_msl_ft=2500.0,
+            loiter_min=5.0,
+            cold_ground_restart_min=38.0,
+        ),
+        LegSpec(
+            leg_index=3,
+            name="LZ -> Hospital Transit (67 NM)",
+            leg_type=LegType.TRANSIT,
+            origin=wp_lz,
+            destination=wp_hosp,
+            planned_cruise_altitude_msl_ft=3500.0,
+            explicit_distance_nm=67.0,
+        ),
+        LegSpec(
+            leg_index=4,
+            name="Hospital Loiter + Cold Unload",
+            leg_type=LegType.HOSPITAL_OPERATIONS,
+            origin=wp_hosp,
+            destination=wp_hosp,
+            planned_cruise_altitude_msl_ft=2500.0,
+            loiter_min=5.0,
+            cold_ground_restart_min=30.0,
+        ),
+        LegSpec(
+            leg_index=5,
+            name="Hospital -> Base Return (42 NM)",
+            leg_type=LegType.TRANSIT,
+            origin=wp_hosp,
+            destination=wp_base,
+            planned_cruise_altitude_msl_ft=3500.0,
+            explicit_distance_nm=42.0,
+        ),
+    ]
+
+    mission = MissionProfile(
+        mission_id="HEMS_SCENARIO_06_EC135_DUTY_CLOCK",
+        tail_number="N135TT",
+        initial_fuel_kg=fuel_kg,
+        payloads=payloads,
+        legs=legs,
+        is_vfr=True,
+        is_day=True,
+        is_mountainous=False,
+        is_local_flying_area=True,
+        nvg_or_htaws_equipped=True,
+        max_allowable_speed_kts=110.0,
+        crew_duty_elapsed_hr=10.9,
+        max_duty_hr=14.0,
+        aux_fuel_tank_installed=True,
+    )
+
+    metar = METARObservation(
+        station_id="KBASE",
+        observation_time_utc="1800Z",
+        wind_dir_deg=0.0,
+        wind_speed_kts=0.0,
+        visibility_sm=10.0,
+        ceiling_agl_ft=25000.0,
+        temperature_c=oat_c,
+        dewpoint_c=5.0,
+        altimeter_inhg=29.92,
+        flight_category=FlightRuleCategory.VFR,
+    )
+    wx = CorridorWeather(
+        departure_metar=metar,
+        destination_metar=metar,
+        winds_aloft_profile=[
+            WindsAloftLayer(altitude_msl_ft=3500.0, direction_deg=0.0, speed_kts=0.0, temperature_c=oat_c),
+        ],
+    )
+
+    return "EC135P2+", mission, wx, 29.92, oat_c
+
+
 # ==============================================================================
 # SCENARIO SUITE REGISTRY
 # ==============================================================================
 
 def get_scenario_suite() -> Dict[int, ScenarioDefinition]:
-    """Returns the certified benchmark suite of 5 operational scenarios."""
+    """Returns the certified benchmark suite of 6 operational scenarios."""
     return {
         1: ScenarioDefinition(
             scenario_id=1,
@@ -440,7 +561,7 @@ def get_scenario_suite() -> Dict[int, ScenarioDefinition]:
             title="Convective SIGMET & Ceiling Bust",
             description="Bell 429, Front Range thunderstorm corridor, cloud ceiling 400 ft below FAR 135.609 Table 1 minimums.",
             expected_verdict=DispatchVerdict.NO_GO,
-            expected_limiting_factor=LimitingFactor.FAR_135_615_CEILING_BELOW_MINIMUMS,
+            expected_limiting_factor=LimitingFactor.FAR_135_609_CEILING_BELOW_MINIMUMS,
             builder=build_scenario_3,
         ),
         4: ScenarioDefinition(
@@ -458,6 +579,14 @@ def get_scenario_suite() -> Dict[int, ScenarioDefinition]:
             expected_verdict=DispatchVerdict.NO_GO,
             expected_limiting_factor=LimitingFactor.LATERAL_CG_RIGHT_EXCEEDED,
             builder=build_scenario_5,
+        ),
+        6: ScenarioDefinition(
+            scenario_id=6,
+            title="EC135 P2+ Multi-Leg & FAR 135.267 Duty",
+            description="Airbus EC135 P2+, 95/67/42 NM multi-leg transfer with cold load/unload pushing 10.9 hr elapsed crew duty past 14.0 hr limit.",
+            expected_verdict=DispatchVerdict.NO_GO,
+            expected_limiting_factor=LimitingFactor.FAR_135_267_CREW_DUTY_EXCEEDED,
+            builder=build_scenario_6,
         ),
     }
 
@@ -587,7 +716,7 @@ def render_suite_matrix(results: List[ScenarioExecutionResult]) -> None:
         )
 
     print(f"{c.DIM}{'─' * width}{c.RESET}")
-    overall_status = f"{c.BOLD}{c.BG_GREEN}{c.WHITE} ALL 5 SCENARIOS VERIFIED DETERMINISTICALLY {c.RESET}" if all_passed else f"{c.BOLD}{c.BG_RED}{c.WHITE} VERIFICATION DEFICIT DETECTED {c.RESET}"
+    overall_status = f"{c.BOLD}{c.BG_GREEN}{c.WHITE} ALL {len(results)} SCENARIOS VERIFIED DETERMINISTICALLY {c.RESET}" if all_passed else f"{c.BOLD}{c.BG_RED}{c.WHITE} VERIFICATION DEFICIT DETECTED {c.RESET}"
     print(f"OVERALL STATUS: {overall_status}")
     print(f"{c.BOLD}{c.BRIGHT_CYAN}{'═' * width}{c.RESET}\n")
 
@@ -607,15 +736,15 @@ def main(argv: Optional[List[str]] = None) -> int:
         "--scenario",
         "-s",
         type=int,
-        choices=[1, 2, 3, 4, 5],
-        help="Run a specific scenario (1: Nominal GO, 2: Mountain High-DA, 3: Wx Ceiling Bust, 4: Headwind Fuel, 5: CG Asymmetry)",
+        choices=[1, 2, 3, 4, 5, 6],
+        help="Run a specific scenario (1: Nominal GO, 2: Mountain High-DA, 3: Wx Ceiling Bust, 4: Headwind Fuel, 5: CG Asymmetry, 6: EC135 P2+ Duty Clock)",
     )
     group.add_argument(
         "--all",
         "-a",
         action="store_true",
         default=True,
-        help="Run all 5 certified operational benchmark scenarios (default: True)",
+        help="Run all 6 certified operational benchmark scenarios (default: True)",
     )
     parser.add_argument(
         "--json",

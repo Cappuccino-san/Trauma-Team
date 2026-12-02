@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 from dataclasses import dataclass
-from typing import List, Optional
+from typing import Optional
 from traumateam.models.mission import Waypoint
 from traumateam.models.verdict import LimitingFactor, DispatchVerdict
 

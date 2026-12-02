@@ -9,6 +9,7 @@ import (
 	"traumateam/weather_ingest/pkg/kinematics"
 	"traumateam/weather_ingest/pkg/noaa"
 	"traumateam/weather_ingest/pkg/regulations"
+	"traumateam/weather_ingest/pkg/stations"
 )
 
 // NewHandler constructs the HTTP ServeMux for the WebSocket gateway and REST endpoints.
@@ -134,10 +135,8 @@ func NewHandler(hub *Hub, weatherClient *noaa.WeatherFeedClient) http.Handler {
 		}
 
 		elev := 5885.0
-		if station == "KLXV" {
-			elev = 9927.0
-		} else if station == "KASE" {
-			elev = 7820.0
+		if stElev, ok := stations.ElevationFt(station); ok {
+			elev = stElev
 		}
 
 		eval, err := kinematics.EvaluateMissionKinematics(kinematics.MissionKinematicsRequest{
@@ -160,6 +159,14 @@ func NewHandler(hub *Hub, weatherClient *noaa.WeatherFeedClient) http.Handler {
 
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(eval)
+	})
+
+	// 6. REST API: GET /api/v1/stations
+	mux.HandleFunc("/api/v1/stations", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"stations": stations.All(),
+		})
 	})
 
 	return mux

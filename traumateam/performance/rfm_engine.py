@@ -9,8 +9,6 @@ import numpy as np
 from scipy.interpolate import RegularGridInterpolator
 from traumateam.models.rfm import (
     RFMAirframeSpec,
-    RFMPerformanceGrid,
-    RFMCruiseGrid,
 )
 
 class RFMPerformanceEngine:

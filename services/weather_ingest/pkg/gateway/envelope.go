@@ -97,6 +97,47 @@ type KinematicsParams struct {
 	OverrideEmptyCGLongMM  float64  `json:"override_empty_cg_long_mm,omitempty"`
 }
 
+// PresetStationInput defines a station METAR payload in INJECT_PRESET requests.
+type PresetStationInput struct {
+	StationID      string  `json:"station_id"`
+	RawText        string  `json:"raw_text,omitempty"`
+	WindDirDeg     float64 `json:"wind_dir_deg,omitempty"`
+	WindSpeedKts   float64 `json:"wind_speed_kts,omitempty"`
+	WindGustKts    float64 `json:"wind_gust_kts,omitempty"`
+	VisibilitySM   float64 `json:"visibility_sm,omitempty"`
+	CeilingAGLFt   float64 `json:"ceiling_agl_ft,omitempty"`
+	TemperatureC   float64 `json:"temperature_c,omitempty"`
+	DewpointC      float64 `json:"dewpoint_c,omitempty"`
+	AltimeterInHg  float64 `json:"altimeter_inhg,omitempty"`
+	FlightCategory string  `json:"flight_category,omitempty"`
+}
+
+// PresetHazardInput defines a SIGMET/AIRMET hazard payload in INJECT_PRESET requests.
+type PresetHazardInput struct {
+	HazardID   string `json:"hazard_id,omitempty"`
+	AdvisoryID string `json:"advisory_id,omitempty"`
+	HazardType string `json:"hazard_type,omitempty"`
+	Severity   string `json:"severity,omitempty"`
+	Summary    string `json:"summary,omitempty"`
+	RawText    string `json:"raw_text,omitempty"`
+	MinAltFt   float64 `json:"min_alt_ft,omitempty"`
+	MaxAltFt   float64 `json:"max_alt_ft,omitempty"`
+	Polygon    []struct {
+		Latitude  float64 `json:"latitude"`
+		Longitude float64 `json:"longitude"`
+	} `json:"polygon,omitempty"`
+	Active *bool `json:"active,omitempty"`
+}
+
+// PresetPayload defines the structured scenario payload for ActionInjectPreset.
+type PresetPayload struct {
+	Name              string                   `json:"name,omitempty"`
+	Stations          []PresetStationInput     `json:"stations,omitempty"`
+	Hazards           []PresetHazardInput      `json:"hazards,omitempty"`
+	Corridor          *CorridorParams          `json:"corridor,omitempty"`
+	RegulatoryContext *RegulatoryContextParams `json:"regulatory_context,omitempty"`
+}
+
 // ClientParams represents the polymorphic payload in client requests.
 type ClientParams struct {
 	Station           string                   `json:"station,omitempty"`

@@ -23,6 +23,8 @@ traumateam-demo = "demo_dispatch:main"
 dev = [
     "pytest>=7.0.0",
     "hypothesis>=6.80.0",
+    "ruff>=0.6.0",
+    "mypy>=1.11.0",
 ]
 
 [tool.setuptools]
@@ -35,4 +37,13 @@ include = ["traumateam*"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 python_files = ["test_*.py"]
+
+[tool.ruff]
+target-version = "py310"
+line-length = 140
+
+[tool.mypy]
+python_version = "3.10"
+ignore_missing_imports = true
+warn_unused_ignores = true
 

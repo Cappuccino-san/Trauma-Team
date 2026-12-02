@@ -7,16 +7,13 @@ shifted CG envelope compliance, wind-corrected groundspeed, and local density al
 from __future__ import annotations
 import math
 from datetime import datetime, timezone
-from typing import List, Dict, Optional, Tuple
-import numpy as np
+from typing import List
 
 from traumateam.models.rfm import RFMAirframeSpec
 from traumateam.models.mission import (
     MissionProfile,
-    LegSpec,
     LegType,
     PayloadItem,
-    Waypoint,
 )
 from traumateam.models.weather import CorridorWeather
 from traumateam.models.verdict import (
@@ -30,13 +27,12 @@ from traumateam.core.kinematics import (
     great_circle_distance_nm,
     initial_bearing_deg,
     solve_wind_triangle,
-    WindVector,
 )
 from traumateam.core.atmosphere import (
     pressure_altitude_ft,
     density_altitude_ft,
 )
-from traumateam.performance.mass_balance import compute_mass_and_balance, MassBalanceSnapshot
+from traumateam.performance.mass_balance import compute_mass_and_balance
 from traumateam.performance.rfm_engine import RFMPerformanceEngine
 from traumateam.weather_terrain.weather_eval import interpolate_winds_aloft, evaluate_corridor_weather
 from traumateam.weather_terrain.terrain_clearance import evaluate_terrain_and_obstacles
@@ -78,7 +74,7 @@ class MissionSimulationIntegrator:
         audit_trace.append(f"Starting Mission Simulation ID '{mission.mission_id}' with Tail '{mission.tail_number}' ({self.airframe.model_name})")
         audit_trace.append(f"Airframe MTOW: {self.airframe.mtow_kg:.1f} kg | Initial Fuel: {mission.initial_fuel_kg:.1f} kg")
 
-        # 1. Pre-flight Corridor Weather & FAR 135.615 Minimums Evaluation
+        # 1. Pre-flight Corridor Weather & FAR 135.609 Minimums Evaluation
         weather_verdict = evaluate_corridor_weather(
             corridor=weather,
             is_day=mission.is_day,
@@ -421,7 +417,7 @@ class MissionSimulationIntegrator:
             faa_vfr_min=20.0,
             faa_ifr_min=30.0,
         )
-        audit_trace.append(f"\n--- Final Fuel Reserve Audit ---")
+        audit_trace.append("\n--- Final Fuel Reserve Audit ---")
         audit_trace.append(reserve_eval.detail_message)
 
         if not reserve_eval.is_faa_legal:

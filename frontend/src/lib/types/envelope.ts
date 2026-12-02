@@ -13,6 +13,7 @@ export const ClientAction = {
   GET_CONDITIONS: 'GET_CONDITIONS',
   EVALUATE_MINIMUMS: 'EVALUATE_MINIMUMS',
   EVALUATE_KINEMATICS: 'EVALUATE_KINEMATICS',
+  INJECT_PRESET: 'INJECT_PRESET',
   PING: 'PING'
 } as const;
 
@@ -313,6 +314,7 @@ export interface ClientParams {
   corridor?: CorridorParams;
   regulatory_context?: RegulatoryContextParams;
   kinematics?: KinematicsParams;
+  preset?: Record<string, unknown>;
 }
 
 export interface ClientEnvelope {

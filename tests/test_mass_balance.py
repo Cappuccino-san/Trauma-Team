@@ -89,7 +89,6 @@ def test_mtow_exceedance_detection():
 
 def test_nan_and_negative_weights_raise_value_error():
     """Validates that NaN and negative weights raise ValueError, matching Rust behavior."""
-    import math
     h145 = get_h145_rfm_spec()
 
     # NaN fuel weight

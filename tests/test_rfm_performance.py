@@ -52,3 +52,83 @@ def test_bell429_rfm_interpolation():
     # At 10000 ft, 30 C: OGE table index 6 (10000 ft), index 5 (30 C) = 2320 kg
     oge_high = engine.get_max_oge_hover_weight(pa_ft=10000.0, oat_c=30.0)
     assert pytest.approx(oge_high, rel=1e-4) == 2320.0
+
+
+def test_python_parity_against_rust_golden_vectors():
+    """Locks Python atmosphere, mass/CG, and RFM tables to Rust tests/fixtures/rfm_golden_vectors.json within ±0.1%."""
+    import json
+    from pathlib import Path
+    from traumateam.core.atmosphere import density_altitude_ft, pressure_altitude_ft
+    from traumateam.models.mission import PayloadItem
+    from traumateam.performance.airframes.ec135p2plus import get_ec135p2plus_rfm_spec
+    from traumateam.performance.mass_balance import compute_mass_and_balance
+
+    fixture_path = Path(__file__).parent / "fixtures" / "rfm_golden_vectors.json"
+    fixture = json.loads(fixture_path.read_text(encoding="utf-8"))
+
+    specs = {
+        "H145": get_h145_rfm_spec(),
+        "BELL429": get_bell429_rfm_spec(),
+        "EC135P2+": get_ec135p2plus_rfm_spec(),
+    }
+
+    def assert_within_0_1_pct(actual: float, expected: float, label: str) -> None:
+        tol = max(abs(expected) * 0.001, 0.05)
+        assert abs(actual - expected) <= tol, f"{label}: actual={actual} vs expected={expected} (tol={tol})"
+
+    for vec in fixture["single_leg_vectors"]:
+        inp = vec["input"]
+        exp = vec["expected"]
+        af = inp["airframe"]
+        spec = specs[af]
+        engine = RFMPerformanceEngine(spec)
+
+        pa = pressure_altitude_ft(inp["field_elev_ft"], altimeter_inhg=inp["qnh_inhg"])
+        da = density_altitude_ft(pa, inp["oat_c"])
+        assert_within_0_1_pct(pa, exp["pressure_altitude_ft"], f"{vec['id']}.PA")
+        assert_within_0_1_pct(da, exp["density_altitude_ft"], f"{vec['id']}.DA")
+
+        payloads = []
+        if af == "EC135P2+":
+            if inp["crew_kg"] > 0:
+                payloads.extend([
+                    PayloadItem(item_id="P", name="Pilot", station_id="PILOT_RH", weight_kg=inp["crew_kg"] * 0.43),
+                    PayloadItem(item_id="N", name="Nurse", station_id="CREW_ATTENDANT_LH", weight_kg=inp["crew_kg"] * 0.285),
+                    PayloadItem(item_id="M", name="Medic", station_id="CREW_ATTENDANT_RH", weight_kg=inp["crew_kg"] * 0.285),
+                ])
+            if inp["litter_kg"] > 0:
+                payloads.append(PayloadItem(item_id="L", name="Litter", station_id="PRIMARY_PATIENT_LITTER", weight_kg=inp["litter_kg"]))
+            if inp["rack_kg"] > 0:
+                payloads.append(PayloadItem(item_id="R", name="Rack", station_id="MEDICAL_EQUIPMENT_RACK", weight_kg=inp["rack_kg"]))
+        elif af == "BELL429":
+            if inp["crew_kg"] > 0:
+                payloads.extend([
+                    PayloadItem(item_id="P", name="Pilot", station_id="PILOT_RH", weight_kg=inp["crew_kg"] * 0.48),
+                    PayloadItem(item_id="A", name="Att", station_id="CREW_ATTENDANT_LH", weight_kg=inp["crew_kg"] * 0.52),
+                ])
+            if inp["litter_kg"] > 0:
+                payloads.append(PayloadItem(item_id="L", name="Litter", station_id="PRIMARY_PATIENT_LITTER", weight_kg=inp["litter_kg"]))
+            if inp["rack_kg"] > 0:
+                payloads.append(PayloadItem(item_id="R", name="Rack", station_id="MEDICAL_EQUIPMENT_RACK", weight_kg=inp["rack_kg"]))
+        else:
+            if inp["crew_kg"] > 0:
+                payloads.extend([
+                    PayloadItem(item_id="P", name="Pilot", station_id="PILOT_RH", weight_kg=inp["crew_kg"] * 0.48),
+                    PayloadItem(item_id="A", name="Att", station_id="CREW_ATTENDANT_AFT_LH", weight_kg=inp["crew_kg"] * 0.52),
+                ])
+            if inp["litter_kg"] > 0:
+                payloads.append(PayloadItem(item_id="L", name="Litter", station_id="PRIMARY_PATIENT_LITTER", weight_kg=inp["litter_kg"]))
+            if inp["rack_kg"] > 0:
+                payloads.append(PayloadItem(item_id="R", name="Rack", station_id="MEDICAL_CABINET_RACK", weight_kg=inp["rack_kg"]))
+
+        mb = compute_mass_and_balance(spec, fuel_kg=inp["fuel_kg"], active_payloads=payloads)
+        assert_within_0_1_pct(mb.gross_weight_kg, exp["gross_weight_kg"], f"{vec['id']}.GW")
+        assert_within_0_1_pct(mb.cg_long_mm, exp["cg_long_mm"], f"{vec['id']}.CG_LONG")
+        assert_within_0_1_pct(mb.cg_lat_mm, exp["cg_lat_mm"], f"{vec['id']}.CG_LAT")
+
+        assert_within_0_1_pct(engine.get_max_ige_hover_weight(pa, inp["oat_c"]), exp["max_ige_hover_weight_kg"], f"{vec['id']}.IGE")
+        assert_within_0_1_pct(engine.get_max_oge_hover_weight(pa, inp["oat_c"]), exp["max_oge_hover_weight_kg"], f"{vec['id']}.OGE")
+        assert_within_0_1_pct(engine.get_max_oei_cat_a_weight(pa, inp["oat_c"]), exp["max_oei_cat_a_weight_kg"], f"{vec['id']}.OEI")
+        assert_within_0_1_pct(engine.get_cruise_tas_knots(pa, inp["oat_c"], mb.gross_weight_kg), exp["cruise_tas_kts"], f"{vec['id']}.TAS")
+        assert_within_0_1_pct(engine.get_cruise_fuel_flow_kg_per_hr(pa, inp["oat_c"], mb.gross_weight_kg), exp["cruise_fuel_flow_kg_hr"], f"{vec['id']}.FF")
+

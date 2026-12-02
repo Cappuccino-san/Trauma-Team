@@ -46,10 +46,14 @@
       : 'ws://localhost:8080/ws';
 
   function toggleConnection() {
-    if ($connectionState === 'CONNECTED' || $connectionState === 'CONNECTING') {
+    if (
+      $connectionState === 'CONNECTED' ||
+      $connectionState === 'CONNECTING' ||
+      $connectionState === 'RECONNECTING'
+    ) {
       wsRouter.disconnect();
     } else {
-      wsRouter.connect(customUrl, { userInitiated: true });
+      wsRouter.connect(customUrl, { userInitiated: true, autoReconnect: true });
     }
   }
 
@@ -144,7 +148,7 @@
         class="efb-touch ws-url-input"
       />
       <button type="button" class="efb-touch" on:click={toggleConnection}>
-        {$connectionState === 'CONNECTED' ? 'DISCONNECT' : 'LIVE WS'}
+        {$connectionState === 'CONNECTED' || $connectionState === 'RECONNECTING' ? 'DISCONNECT' : 'LIVE WS'}
       </button>
     </div>
   </div>

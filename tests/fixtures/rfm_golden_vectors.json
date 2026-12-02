@@ -1,0 +1,330 @@
+{
+  "schema_version": 1,
+  "generator": "crates/traumateam_rfm/tests/golden_vector_parity.rs",
+  "single_leg_vectors": [
+    {
+      "id": "h145_nominal_sea_level_go",
+      "input": {
+        "airframe": "H145",
+        "field_elev_ft": 0.000000,
+        "qnh_inhg": 29.920000,
+        "oat_c": 15.000000,
+        "fuel_kg": 420.000000,
+        "crew_kg": 192.000000,
+        "litter_kg": 91.000000,
+        "rack_kg": 49.000000,
+        "leg_distance_nm": 45.000000,
+        "headwind_kts": 0.000000
+      },
+      "expected": {
+        "verdict": "GO",
+        "limiting_factor": "NONE",
+        "pressure_altitude_ft": 1.165314,
+        "density_altitude_ft": 1.438620,
+        "gross_weight_kg": 2892.000000,
+        "cg_long_mm": 3857.586860,
+        "cg_lat_mm": -9.099308,
+        "max_ige_hover_weight_kg": 3700.000000,
+        "max_oge_hover_weight_kg": 3699.997087,
+        "max_oei_cat_a_weight_kg": 3674.874729,
+        "cruise_tas_kts": 133.367541,
+        "cruise_fuel_flow_kg_hr": 226.498135,
+        "groundspeed_kts": 133.367541,
+        "cruise_leg_fuel_burn_kg": 76.423514
+      }
+    },
+    {
+      "id": "h145_klxv_high_da_oge_deficit",
+      "input": {
+        "airframe": "H145",
+        "field_elev_ft": 9927.000000,
+        "qnh_inhg": 29.700000,
+        "oat_c": 28.000000,
+        "fuel_kg": 580.000000,
+        "crew_kg": 192.000000,
+        "litter_kg": 136.500000,
+        "rack_kg": 73.500000,
+        "leg_distance_nm": 38.000000,
+        "headwind_kts": 12.000000
+      },
+      "expected": {
+        "verdict": "NO-GO",
+        "limiting_factor": "OGE_HOVER_SCENE_DEFICIT",
+        "pressure_altitude_ft": 10132.244729,
+        "density_altitude_ft": 13780.954361,
+        "gross_weight_kg": 3122.000000,
+        "cg_long_mm": 3871.112652,
+        "cg_lat_mm": -9.527611,
+        "max_ige_hover_weight_kg": 3193.453080,
+        "max_oge_hover_weight_kg": 2833.982059,
+        "max_oei_cat_a_weight_kg": 2352.791856,
+        "cruise_tas_kts": 141.307517,
+        "cruise_fuel_flow_kg_hr": 220.473408,
+        "groundspeed_kts": 129.307517,
+        "cruise_leg_fuel_burn_kg": 64.791203
+      }
+    },
+    {
+      "id": "h145_headwind_fuel_reserve_breach",
+      "input": {
+        "airframe": "H145",
+        "field_elev_ft": 5434.000000,
+        "qnh_inhg": 29.920000,
+        "oat_c": 20.000000,
+        "fuel_kg": 200.000000,
+        "crew_kg": 192.000000,
+        "litter_kg": 91.000000,
+        "rack_kg": 49.000000,
+        "leg_distance_nm": 85.000000,
+        "headwind_kts": 65.000000
+      },
+      "expected": {
+        "verdict": "NO-GO",
+        "limiting_factor": "FAR_135_209_VFR_RESERVE_VIOLATION",
+        "pressure_altitude_ft": 5435.165314,
+        "density_altitude_ft": 7242.271732,
+        "gross_weight_kg": 2672.000000,
+        "cg_long_mm": 3843.742964,
+        "cg_lat_mm": -9.848503,
+        "max_ige_hover_weight_kg": 3685.648347,
+        "max_oge_hover_weight_kg": 3400.835122,
+        "max_oei_cat_a_weight_kg": 2989.307642,
+        "cruise_tas_kts": 138.859707,
+        "cruise_fuel_flow_kg_hr": 210.153735,
+        "groundspeed_kts": 73.859707,
+        "cruise_leg_fuel_burn_kg": 241.851317
+      }
+    },
+    {
+      "id": "h145_mtow_exceeded",
+      "input": {
+        "airframe": "H145",
+        "field_elev_ft": 1000.000000,
+        "qnh_inhg": 29.920000,
+        "oat_c": 15.000000,
+        "fuel_kg": 694.000000,
+        "crew_kg": 220.000000,
+        "litter_kg": 450.000000,
+        "rack_kg": 250.000000,
+        "leg_distance_nm": 30.000000,
+        "headwind_kts": 0.000000
+      },
+      "expected": {
+        "verdict": "NO-GO",
+        "limiting_factor": "MTOW_EXCEEDED",
+        "pressure_altitude_ft": 1001.165314,
+        "density_altitude_ft": 1235.406003,
+        "gross_weight_kg": 3754.000000,
+        "cg_long_mm": 3885.208311,
+        "cg_lat_mm": -13.780501,
+        "max_ige_hover_weight_kg": 3700.000000,
+        "max_oge_hover_weight_kg": 3697.497087,
+        "max_oei_cat_a_weight_kg": 3567.374729,
+        "cruise_tas_kts": 130.750874,
+        "cruise_fuel_flow_kg_hr": 255.198135,
+        "groundspeed_kts": 130.750874,
+        "cruise_leg_fuel_burn_kg": 58.553674
+      }
+    },
+    {
+      "id": "bell429_nominal_lowland_go",
+      "input": {
+        "airframe": "BELL429",
+        "field_elev_ft": 1000.000000,
+        "qnh_inhg": 30.100000,
+        "oat_c": 15.000000,
+        "fuel_kg": 350.000000,
+        "crew_kg": 180.000000,
+        "litter_kg": 84.500000,
+        "rack_kg": 45.500000,
+        "leg_distance_nm": 40.000000,
+        "headwind_kts": 10.000000
+      },
+      "expected": {
+        "verdict": "GO",
+        "limiting_factor": "NONE",
+        "pressure_altitude_ft": 835.093074,
+        "density_altitude_ft": 1030.616879,
+        "gross_weight_kg": 2685.000000,
+        "cg_long_mm": 3252.024953,
+        "cg_lat_mm": -7.524395,
+        "max_ige_hover_weight_kg": 3175.000000,
+        "max_oge_hover_weight_kg": 3163.517470,
+        "max_oei_cat_a_weight_kg": 3033.332697,
+        "cruise_tas_kts": 139.766968,
+        "cruise_fuel_flow_kg_hr": 215.228306,
+        "groundspeed_kts": 129.766968,
+        "cruise_leg_fuel_burn_kg": 66.343017
+      }
+    },
+    {
+      "id": "bell429_cg_forward_exceeded",
+      "input": {
+        "airframe": "BELL429",
+        "field_elev_ft": 1000.000000,
+        "qnh_inhg": 29.920000,
+        "oat_c": 15.000000,
+        "fuel_kg": 150.000000,
+        "crew_kg": 680.000000,
+        "litter_kg": 0.000000,
+        "rack_kg": 0.000000,
+        "leg_distance_nm": 25.000000,
+        "headwind_kts": 0.000000
+      },
+      "expected": {
+        "verdict": "NO-GO",
+        "limiting_factor": "LONGITUDINAL_CG_FORWARD_EXCEEDED",
+        "pressure_altitude_ft": 1001.165314,
+        "density_altitude_ft": 1235.406003,
+        "gross_weight_kg": 2855.000000,
+        "cg_long_mm": 3120.652189,
+        "cg_lat_mm": -13.941506,
+        "max_ige_hover_weight_kg": 3175.000000,
+        "max_oge_hover_weight_kg": 3161.233977,
+        "max_oei_cat_a_weight_kg": 3013.611619,
+        "cruise_tas_kts": 138.870280,
+        "cruise_fuel_flow_kg_hr": 221.970163,
+        "groundspeed_kts": 138.870280,
+        "cruise_leg_fuel_burn_kg": 39.959984
+      }
+    },
+    {
+      "id": "bell429_lateral_cg_right_exceeded",
+      "input": {
+        "airframe": "BELL429",
+        "field_elev_ft": 1000.000000,
+        "qnh_inhg": 29.920000,
+        "oat_c": 15.000000,
+        "fuel_kg": 300.000000,
+        "crew_kg": 80.000000,
+        "litter_kg": 0.000000,
+        "rack_kg": 650.000000,
+        "leg_distance_nm": 25.000000,
+        "headwind_kts": 0.000000
+      },
+      "expected": {
+        "verdict": "NO-GO",
+        "limiting_factor": "LATERAL_CG_RIGHT_EXCEEDED",
+        "pressure_altitude_ft": 1001.165314,
+        "density_altitude_ft": 1235.406003,
+        "gross_weight_kg": 3055.000000,
+        "cg_long_mm": 3389.254337,
+        "cg_lat_mm": 71.180687,
+        "max_ige_hover_weight_kg": 3175.000000,
+        "max_oge_hover_weight_kg": 3161.233977,
+        "max_oei_cat_a_weight_kg": 3013.611619,
+        "cruise_tas_kts": 137.639510,
+        "cruise_fuel_flow_kg_hr": 230.175292,
+        "groundspeed_kts": 137.639510,
+        "cruise_leg_fuel_burn_kg": 41.807634
+      }
+    },
+    {
+      "id": "ec135_nominal_lowland_go",
+      "input": {
+        "airframe": "EC135P2+",
+        "field_elev_ft": 1000.000000,
+        "qnh_inhg": 29.920000,
+        "oat_c": 15.000000,
+        "fuel_kg": 350.000000,
+        "crew_kg": 198.000000,
+        "litter_kg": 78.000000,
+        "rack_kg": 42.000000,
+        "leg_distance_nm": 40.000000,
+        "headwind_kts": 5.000000
+      },
+      "expected": {
+        "verdict": "GO",
+        "limiting_factor": "NONE",
+        "pressure_altitude_ft": 1001.165314,
+        "density_altitude_ft": 1235.406003,
+        "gross_weight_kg": 2593.000000,
+        "cg_long_mm": 4252.522406,
+        "cg_lat_mm": 6.208639,
+        "max_ige_hover_weight_kg": 2910.000000,
+        "max_oge_hover_weight_kg": 2897.485434,
+        "max_oei_cat_a_weight_kg": 2784.912601,
+        "cruise_tas_kts": 132.790926,
+        "cruise_fuel_flow_kg_hr": 192.801116,
+        "groundspeed_kts": 127.790926,
+        "cruise_leg_fuel_burn_kg": 60.348922
+      }
+    }
+  ],
+  "multi_leg_vectors": [
+    {
+      "id": "ec135_multileg_far135_267_duty_exceeded",
+      "input": {
+        "airframe": "EC135P2+",
+        "field_elev_ft": 2500.000000,
+        "qnh_inhg": 29.920000,
+        "oat_c": 18.333333,
+        "fuel_kg": 567.326849,
+        "crew_kg": 197.766273,
+        "patient_kg": 131.541787,
+        "leg1_nm": 95.000000,
+        "leg2_nm": 67.000000,
+        "leg3_nm": 42.000000,
+        "max_speed_kts": 110.000000,
+        "lz_loiter_min": 5.000000,
+        "cold_load_min": 38.000000,
+        "hosp_loiter_min": 5.000000,
+        "cold_unload_min": 30.000000,
+        "elapsed_duty_hr": 10.900000,
+        "max_duty_hr": 14.000000,
+        "aux_tank": true
+      },
+      "expected": {
+        "verdict": "NO-GO",
+        "limiting_factor": "FAR_135_267_CREW_DUTY_EXCEEDED",
+        "pressure_altitude_ft": 2501.165314,
+        "density_altitude_ft": 3466.804836,
+        "takeoff_gross_weight_kg": 2690.093122,
+        "takeoff_cg_long_mm": 4267.882551,
+        "takeoff_cg_lat_mm": 8.201881,
+        "max_oge_hover_weight_kg": 2837.845777,
+        "total_fuel_burn_kg": 402.193248,
+        "landing_fuel_kg": 165.133601,
+        "projected_duty_hr": 14.054545,
+        "hot_load_savings_required_min": 3.272727
+      }
+    },
+    {
+      "id": "ec135_multileg_std_tank_and_duty_exceeded",
+      "input": {
+        "airframe": "EC135P2+",
+        "field_elev_ft": 2500.000000,
+        "qnh_inhg": 29.920000,
+        "oat_c": 18.333333,
+        "fuel_kg": 567.326849,
+        "crew_kg": 197.766273,
+        "patient_kg": 131.541787,
+        "leg1_nm": 95.000000,
+        "leg2_nm": 67.000000,
+        "leg3_nm": 42.000000,
+        "max_speed_kts": 110.000000,
+        "lz_loiter_min": 5.000000,
+        "cold_load_min": 38.000000,
+        "hosp_loiter_min": 5.000000,
+        "cold_unload_min": 30.000000,
+        "elapsed_duty_hr": 10.900000,
+        "max_duty_hr": 14.000000,
+        "aux_tank": false
+      },
+      "expected": {
+        "verdict": "NO-GO",
+        "limiting_factor": "FUEL_TANK_CAPACITY_EXCEEDED",
+        "pressure_altitude_ft": 2501.165314,
+        "density_altitude_ft": 3466.804836,
+        "takeoff_gross_weight_kg": 2690.093122,
+        "takeoff_cg_long_mm": 4267.882551,
+        "takeoff_cg_lat_mm": 8.201881,
+        "max_oge_hover_weight_kg": 2837.845777,
+        "total_fuel_burn_kg": 402.193248,
+        "landing_fuel_kg": 165.133601,
+        "projected_duty_hr": 14.054545,
+        "hot_load_savings_required_min": 3.272727
+      }
+    }
+  ]
+}

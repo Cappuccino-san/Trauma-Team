@@ -3,6 +3,7 @@ package kinematics
 import (
 	"math"
 	"testing"
+	"unsafe"
 
 	"traumateam/weather_ingest/pkg/noaa"
 )
@@ -179,4 +180,87 @@ func TestFFI_EvaluateMissionKinematics_WithNOAAMETAR(t *testing.T) {
 	if !b429Eval.IsFeasible || b429Eval.Verdict != "GO" {
 		t.Errorf("expected Bell 429 KDEN mission GO, got %s (%s)", b429Eval.Verdict, b429Eval.LimitingFactor)
 	}
+}
+
+func TestAtmosphereParity_GoMETARMatchesRustFFI(t *testing.T) {
+	cases := []struct {
+		raw    string
+		elevFt float64
+	}{
+		{noaa.FixtureMETAR_KLXV, 9927.0},
+		{noaa.FixtureMETAR_KASE, 7820.0},
+		{noaa.FixtureMETAR_KAPA, 5885.0},
+		{noaa.FixtureMETAR_KBOS, 20.0},
+	}
+
+	for _, tc := range cases {
+		m, err := noaa.ParseMETAR(tc.raw)
+		if err != nil {
+			t.Fatalf("ParseMETAR failed for %q: %v", tc.raw, err)
+		}
+		rustPA, rustDA, err := ComputeAtmosphere(tc.elevFt, m.AltimeterInHg, m.TemperatureC)
+		if err != nil {
+			t.Fatalf("ComputeAtmosphere failed for %s: %v", m.StationID, err)
+		}
+		if math.Abs(m.PressureAltitudeFt-rustPA) > 0.5 {
+			t.Errorf("%s PA drift > 0.5 ft: Go=%.3f ft vs Rust=%.3f ft", m.StationID, m.PressureAltitudeFt, rustPA)
+		}
+		if math.Abs(m.DensityAltitudeFt-rustDA) > 0.5 {
+			t.Errorf("%s DA drift > 0.5 ft: Go=%.3f ft vs Rust=%.3f ft", m.StationID, m.DensityAltitudeFt, rustDA)
+		}
+	}
+}
+
+func TestFFI_GoStructABILayoutGuards(t *testing.T) {
+	check := func(label string, got, want uintptr) {
+		t.Helper()
+		if got != want {
+			t.Errorf("ABI layout mismatch for %s: got %d bytes, want %d bytes", label, got, want)
+		}
+	}
+
+	// Must match compile-time `const _: () = { ... }` guards in crates/traumateam_rfm/src/ffi.rs
+	var p cFfiPayloadItem
+	check("sizeof(cFfiPayloadItem)", unsafe.Sizeof(p), 16)
+	check("offsetof(cFfiPayloadItem.StationID)", unsafe.Offsetof(p.StationID), 0)
+	check("offsetof(cFfiPayloadItem.WeightKg)", unsafe.Offsetof(p.WeightKg), 8)
+
+	var w cFfiWeatherMissionInput
+	check("sizeof(cFfiWeatherMissionInput)", unsafe.Sizeof(w), 72)
+	check("offsetof(cFfiWeatherMissionInput.AirframeID)", unsafe.Offsetof(w.AirframeID), 0)
+	check("offsetof(cFfiWeatherMissionInput.StationElevationFt)", unsafe.Offsetof(w.StationElevationFt), 8)
+	check("offsetof(cFfiWeatherMissionInput.FuelWeightKg)", unsafe.Offsetof(w.FuelWeightKg), 64)
+
+	var mb cFfiMassBalanceResult
+	check("sizeof(cFfiMassBalanceResult)", unsafe.Sizeof(mb), 104)
+	check("offsetof(cFfiMassBalanceResult.StatusCode)", unsafe.Offsetof(mb.StatusCode), 0)
+	check("offsetof(cFfiMassBalanceResult.IsOverallCompliant)", unsafe.Offsetof(mb.IsOverallCompliant), 11)
+	check("offsetof(cFfiMassBalanceResult.GrossWeightKg)", unsafe.Offsetof(mb.GrossWeightKg), 16)
+	check("offsetof(cFfiMassBalanceResult.RightMarginMM)", unsafe.Offsetof(mb.RightMarginMM), 96)
+
+	var pk cFfiPerformanceKinematicResult
+	check("sizeof(cFfiPerformanceKinematicResult)", unsafe.Sizeof(pk), 296)
+	check("offsetof(cFfiPerformanceKinematicResult.StatusCode)", unsafe.Offsetof(pk.StatusCode), 0)
+	check("offsetof(cFfiPerformanceKinematicResult.PressureAltitudeFt)", unsafe.Offsetof(pk.PressureAltitudeFt), 16)
+	check("offsetof(cFfiPerformanceKinematicResult.MassBalance)", unsafe.Offsetof(pk.MassBalance), 192)
+
+	var hi cFfiHemsMissionInput
+	check("sizeof(cFfiHemsMissionInput)", unsafe.Sizeof(hi), 208)
+	check("offsetof(cFfiHemsMissionInput.AirframeID)", unsafe.Offsetof(hi.AirframeID), 0)
+	check("offsetof(cFfiHemsMissionInput.HasExplicitWinds)", unsafe.Offsetof(hi.HasExplicitWinds), 11)
+	check("offsetof(cFfiHemsMissionInput.BaseElevationFt)", unsafe.Offsetof(hi.BaseElevationFt), 16)
+	check("offsetof(cFfiHemsMissionInput.OverrideEmptyCGLongMM)", unsafe.Offsetof(hi.OverrideEmptyCGLongMM), 200)
+
+	var hp cFfiHemsPhaseCg
+	check("sizeof(cFfiHemsPhaseCg)", unsafe.Sizeof(hp), 40)
+	check("offsetof(cFfiHemsPhaseCg.GrossWeightKg)", unsafe.Offsetof(hp.GrossWeightKg), 0)
+	check("offsetof(cFfiHemsPhaseCg.IsCompliant)", unsafe.Offsetof(hp.IsCompliant), 32)
+
+	var hr cFfiHemsMissionResult
+	check("sizeof(cFfiHemsMissionResult)", unsafe.Sizeof(hr), 648)
+	check("offsetof(cFfiHemsMissionResult.StatusCode)", unsafe.Offsetof(hr.StatusCode), 0)
+	check("offsetof(cFfiHemsMissionResult.LZPressureAltitudeFt)", unsafe.Offsetof(hr.LZPressureAltitudeFt), 24)
+	check("offsetof(cFfiHemsMissionResult.PhaseTakeoff)", unsafe.Offsetof(hr.PhaseTakeoff), 280)
+	check("offsetof(cFfiHemsMissionResult.TakeoffMB)", unsafe.Offsetof(hr.TakeoffMB), 440)
+	check("offsetof(cFfiHemsMissionResult.LZMB)", unsafe.Offsetof(hr.LZMB), 544)
 }

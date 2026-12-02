@@ -47,8 +47,8 @@ pub enum LimitingFactor {
     OgeHoverSceneDeficit,
     IgeHoverDeficit,
     OeiCatAHelipadDeficit,
-    Far135_615CeilingBelowMinimums,
-    Far135_615VisibilityBelowMinimums,
+    Far135_609CeilingBelowMinimums,
+    Far135_609VisibilityBelowMinimums,
     Far135_209VfrReserveViolation,
     IfrReserveViolation,
     SevereWeatherHazard,
@@ -72,8 +72,8 @@ impl LimitingFactor {
             Self::OgeHoverSceneDeficit => "OGE_HOVER_SCENE_DEFICIT",
             Self::IgeHoverDeficit => "IGE_HOVER_DEFICIT",
             Self::OeiCatAHelipadDeficit => "OEI_CAT_A_HELIPAD_DEFICIT",
-            Self::Far135_615CeilingBelowMinimums => "FAR_135_615_CEILING_BELOW_MINIMUMS",
-            Self::Far135_615VisibilityBelowMinimums => "FAR_135_615_VISIBILITY_BELOW_MINIMUMS",
+            Self::Far135_609CeilingBelowMinimums => "FAR_135_609_CEILING_BELOW_MINIMUMS",
+            Self::Far135_609VisibilityBelowMinimums => "FAR_135_609_VISIBILITY_BELOW_MINIMUMS",
             Self::Far135_209VfrReserveViolation => "FAR_135_209_VFR_RESERVE_VIOLATION",
             Self::IfrReserveViolation => "IFR_RESERVE_VIOLATION",
             Self::SevereWeatherHazard => "SEVERE_WEATHER_HAZARD",
@@ -512,8 +512,8 @@ mod tests {
         assert_eq!(LimitingFactor::MtowExceeded.as_str(), "MTOW_EXCEEDED");
         assert_eq!(format!("{}", LimitingFactor::MtowExceeded), "MTOW_EXCEEDED");
         assert_eq!(
-            LimitingFactor::Far135_615CeilingBelowMinimums.as_str(),
-            "FAR_135_615_CEILING_BELOW_MINIMUMS"
+            LimitingFactor::Far135_609CeilingBelowMinimums.as_str(),
+            "FAR_135_609_CEILING_BELOW_MINIMUMS"
         );
     }
 

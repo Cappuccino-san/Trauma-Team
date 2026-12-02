@@ -214,6 +214,10 @@ func TestIntegration_SIGMET_HazardCorridorDisqualification(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 
+	if err := h.client.SetMETAR("KCYS", noaa.FixtureMETAR_KCYS); err != nil {
+		t.Fatalf("failed to seed KCYS METAR: %v", err)
+	}
+
 	evalReq := &pb.FlightMinimumsEvaluationRequest{
 		DepartureStation:     "KDEN",
 		DestinationStation:   "KCYS", // Corridor crossing convective SIGMET

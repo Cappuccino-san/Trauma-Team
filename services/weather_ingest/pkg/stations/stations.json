@@ -1,0 +1,164 @@
+[
+  {
+    "icao": "KAPA",
+    "name": "Centennial Airport",
+    "lat": 39.57,
+    "lon": -104.849,
+    "elev_ft": 5885,
+    "region": "CO",
+    "role": "BASE"
+  },
+  {
+    "icao": "KDEN",
+    "name": "Denver International Airport",
+    "lat": 39.861,
+    "lon": -104.673,
+    "elev_ft": 5434,
+    "region": "CO",
+    "role": "HUB"
+  },
+  {
+    "icao": "KLXV",
+    "name": "Lake County Airport (Leadville)",
+    "lat": 39.223,
+    "lon": -106.317,
+    "elev_ft": 9927,
+    "region": "CO",
+    "role": "HIGH-DA"
+  },
+  {
+    "icao": "KASE",
+    "name": "Aspen-Pitkin County Airport",
+    "lat": 39.223,
+    "lon": -106.868,
+    "elev_ft": 7820,
+    "region": "CO",
+    "role": "MTN-IFR"
+  },
+  {
+    "icao": "KBJC",
+    "name": "Rocky Mountain Metropolitan Airport",
+    "lat": 39.908,
+    "lon": -105.117,
+    "elev_ft": 5673,
+    "region": "CO",
+    "role": "METRO"
+  },
+  {
+    "icao": "KCOS",
+    "name": "City of Colorado Springs Municipal Airport",
+    "lat": 38.805,
+    "lon": -104.7,
+    "elev_ft": 6187,
+    "region": "CO",
+    "role": "SOUTH"
+  },
+  {
+    "icao": "KPUB",
+    "name": "Pueblo Memorial Airport",
+    "lat": 38.289,
+    "lon": -104.496,
+    "elev_ft": 4729,
+    "region": "CO",
+    "role": "PLAINS"
+  },
+  {
+    "icao": "KCYS",
+    "name": "Cheyenne Regional Airport",
+    "lat": 41.155,
+    "lon": -104.811,
+    "elev_ft": 6159,
+    "region": "WY",
+    "role": "NORTH"
+  },
+  {
+    "icao": "CYS",
+    "name": "Cheyenne VOR/Winds Reference",
+    "lat": 41.155,
+    "lon": -104.811,
+    "elev_ft": 6159,
+    "region": "WY",
+    "role": "VOR"
+  },
+  {
+    "icao": "AKO",
+    "name": "Akron Colorado Plains Regional Airport",
+    "lat": 40.17,
+    "lon": -103.22,
+    "elev_ft": 4714,
+    "region": "CO",
+    "role": "VOR"
+  },
+  {
+    "icao": "SNY",
+    "name": "Sidney Municipal Airport",
+    "lat": 41.14,
+    "lon": -102.98,
+    "elev_ft": 4313,
+    "region": "NE",
+    "role": "VOR"
+  },
+  {
+    "icao": "KGJT",
+    "name": "Grand Junction Regional Airport",
+    "lat": 39.122,
+    "lon": -108.526,
+    "elev_ft": 4858,
+    "region": "CO",
+    "role": "ALT"
+  },
+  {
+    "icao": "KBOS",
+    "name": "Boston Logan International Airport",
+    "lat": 42.364,
+    "lon": -71.005,
+    "elev_ft": 20,
+    "region": "MA",
+    "role": "NE-BASE"
+  },
+  {
+    "icao": "KMHT",
+    "name": "Manchester-Boston Regional Airport",
+    "lat": 42.934,
+    "lon": -71.438,
+    "elev_ft": 266,
+    "region": "NH",
+    "role": "CORRIDOR"
+  },
+  {
+    "icao": "KPWM",
+    "name": "Portland International Jetport",
+    "lat": 43.646,
+    "lon": -70.309,
+    "elev_ft": 76,
+    "region": "ME",
+    "role": "NE-DEST"
+  },
+  {
+    "icao": "KPVD",
+    "name": "Rhode Island T. F. Green International Airport",
+    "lat": 41.724,
+    "lon": -71.428,
+    "elev_ft": 55,
+    "region": "RI",
+    "role": "ALT"
+  },
+  {
+    "icao": "KCON",
+    "name": "Concord Municipal Airport",
+    "lat": 43.203,
+    "lon": -71.502,
+    "elev_ft": 342,
+    "region": "NH",
+    "role": "ENROUTE"
+  },
+  {
+    "icao": "KPSM",
+    "name": "Portsmouth International Airport at Pease",
+    "lat": 43.078,
+    "lon": -70.823,
+    "elev_ft": 100,
+    "region": "NH",
+    "role": "COASTAL"
+  }
+]

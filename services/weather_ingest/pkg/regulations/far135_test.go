@@ -9,17 +9,23 @@ func TestFAR135609_CompleteMatrix(t *testing.T) {
 	// Validates every legal cell in 14 CFR § 135.609 Table 1 (matching Python test_regulations.py)
 
 	// 1. Non-mountainous local
-	// Day without NVG/HTAWS: 800-2; with NVG/HTAWS: 500-2
+	// Day without OpSpec A021 relief: 800-2 regardless of NVG/HTAWS; with OpSpec A021 + NVG/HTAWS: 500-2
 	ctx1 := models.RegulatoryContext{IsDay: true, IsMountainous: false, IsLocalFlyingArea: true}
 	r1 := GetFAR135609Minimums(ctx1)
 	if r1.MinCeilingFt != 800.0 || r1.MinVisibilitySM != 2.0 {
 		t.Errorf("expected 800-2, got %.0f-%.1f", r1.MinCeilingFt, r1.MinVisibilitySM)
 	}
 
-	ctx2 := models.RegulatoryContext{IsDay: true, IsMountainous: false, IsLocalFlyingArea: true, Equipment: models.EquipmentFlags{NVGEquipped: true}}
+	ctx2NoA021 := models.RegulatoryContext{IsDay: true, IsMountainous: false, IsLocalFlyingArea: true, Equipment: models.EquipmentFlags{NVGEquipped: true}}
+	r2NoA021 := GetFAR135609Minimums(ctx2NoA021)
+	if r2NoA021.MinCeilingFt != 800.0 || r2NoA021.MinVisibilitySM != 2.0 {
+		t.Errorf("expected 800-2 without OpSpec A021 relief, got %.0f-%.1f", r2NoA021.MinCeilingFt, r2NoA021.MinVisibilitySM)
+	}
+
+	ctx2 := models.RegulatoryContext{IsDay: true, IsMountainous: false, IsLocalFlyingArea: true, AllowOpSpecA021Relief: true, Equipment: models.EquipmentFlags{NVGEquipped: true}}
 	r2 := GetFAR135609Minimums(ctx2)
 	if r2.MinCeilingFt != 500.0 || r2.MinVisibilitySM != 2.0 {
-		t.Errorf("expected 500-2, got %.0f-%.1f", r2.MinCeilingFt, r2.MinVisibilitySM)
+		t.Errorf("expected 500-2 with OpSpec A021 relief, got %.0f-%.1f", r2.MinCeilingFt, r2.MinVisibilitySM)
 	}
 
 	// Night local: 1000-3 both standard and NVG
@@ -35,16 +41,21 @@ func TestFAR135609_CompleteMatrix(t *testing.T) {
 	}
 
 	// 2. Non-mountainous cross-country
-	// Day without NVG: 800-3; with NVG: 600-2
+	// Day without OpSpec A021 relief: 800-3; with OpSpec A021 + NVG/HTAWS: 600-2
 	ctx5 := models.RegulatoryContext{IsDay: true, IsMountainous: false, IsLocalFlyingArea: false}
 	r5 := GetFAR135609Minimums(ctx5)
 	if r5.MinCeilingFt != 800.0 || r5.MinVisibilitySM != 3.0 {
 		t.Errorf("expected 800-3, got %.0f-%.1f", r5.MinCeilingFt, r5.MinVisibilitySM)
 	}
-	ctx6 := models.RegulatoryContext{IsDay: true, IsMountainous: false, IsLocalFlyingArea: false, Equipment: models.EquipmentFlags{NVGEquipped: true}}
+	ctx6NoA021 := models.RegulatoryContext{IsDay: true, IsMountainous: false, IsLocalFlyingArea: false, Equipment: models.EquipmentFlags{NVGEquipped: true}}
+	r6NoA021 := GetFAR135609Minimums(ctx6NoA021)
+	if r6NoA021.MinCeilingFt != 800.0 || r6NoA021.MinVisibilitySM != 3.0 {
+		t.Errorf("expected 800-3 without OpSpec A021 relief, got %.0f-%.1f", r6NoA021.MinCeilingFt, r6NoA021.MinVisibilitySM)
+	}
+	ctx6 := models.RegulatoryContext{IsDay: true, IsMountainous: false, IsLocalFlyingArea: false, AllowOpSpecA021Relief: true, Equipment: models.EquipmentFlags{NVGEquipped: true}}
 	r6 := GetFAR135609Minimums(ctx6)
 	if r6.MinCeilingFt != 600.0 || r6.MinVisibilitySM != 2.0 {
-		t.Errorf("expected 600-2, got %.0f-%.1f", r6.MinCeilingFt, r6.MinVisibilitySM)
+		t.Errorf("expected 600-2 with OpSpec A021 relief, got %.0f-%.1f", r6.MinCeilingFt, r6.MinVisibilitySM)
 	}
 
 	// Night without NVG: 1000-3; with NVG: 800-3

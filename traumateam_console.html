@@ -202,7 +202,7 @@
       <div class="terminal-output" id="terminalOutput">
         <div class="log-line">
           <span class="ts">[INIT]</span>
-          <span class="log-pass">TRAUMATEAM HAA-135.L AIR-GAPPED CONSOLE READY (ICAO DOC 7488/3 + H145/BELL 429 RFM).</span>
+          <span class="log-pass">TRAUMATEAM HAA-135.L AIR-GAPPED CONSOLE READY (ICAO DOC 7488/3 + H145 / BELL 429 / EC135 P2+ RFM + FAR §135.267).</span>
         </div>
         <div class="log-line">
           <span class="ts">[INFO]</span>
@@ -211,7 +211,7 @@
       </div>
       <form class="terminal-input-bar" onsubmit="handleCommand(event)">
         <span class="prompt">$</span>
-        <input type="text" id="cmdInput" class="terminal-input" placeholder="eval | get <ICAO> | preset <go|highda|headwind|sigmet|ifr|marginal> | kinematics <H145|BELL429> [ELEV] [FUEL] [OAT] [HW]" autocomplete="off" autofocus>
+        <input type="text" id="cmdInput" class="terminal-input" placeholder="eval | get <ICAO> | preset <realcase|go|highda|headwind|sigmet|ifr|marginal|nogo> | kinematics <H145|BELL429|EC135P2+> [ELEV] [FUEL] [OAT] [HW]" autocomplete="off" autofocus>
         <button type="submit" class="btn-accent">EXEC</button>
       </form>
     </div>
@@ -252,6 +252,10 @@
             <div class="metric-label">LONG CG (MM)</div>
             <div class="metric-val" id="metricCg">--</div>
           </div>
+          <div class="metric-card" style="grid-column: span 2;">
+            <div class="metric-label">CREW DUTY (§135.267)</div>
+            <div class="metric-val" id="metricDuty">--</div>
+          </div>
         </div>
         <div id="advisoryBox" class="advisory-box"></div>
       </div>
@@ -259,6 +263,7 @@
       <div class="sidebar-section">
         <div class="sidebar-title">TACTICAL &amp; HEMS PRESETS</div>
         <div class="preset-btn-group">
+          <button onclick="runCommand('preset realcase')" style="border-color: var(--amber); color: var(--amber);">00 // REAL TEST CASE: EC135 P2+ (§135.267 DUTY)</button>
           <button onclick="runCommand('preset go')">01 // GO: LOWLAND EXTRACTION (KAPA-KLXV)</button>
           <button onclick="runCommand('preset highda')">02 // NO-GO: HIGH-DA OGE + DEFUEL (KLXV)</button>
           <button onclick="runCommand('preset headwind')">03 // NO-GO: §135.209 HEADWIND BREACH</button>
@@ -271,6 +276,7 @@
       <div class="sidebar-section">
         <div class="sidebar-title">RFM &amp; WEATHER PROBES</div>
         <div class="preset-btn-group">
+          <button onclick="runCommand('kinematics EC135P2+ 2500 568 18 0')">EC135 P2+ FIELD PROBE (2,500 FT / 568 KG)</button>
           <button onclick="runCommand('kinematics H145 9927 600 28 12')">H145 LEADVILLE HIGH-DA (DEFICIT)</button>
           <button onclick="runCommand('kinematics BELL429 5434 320 15 10')">BELL 429 DENVER METRO (GO)</button>
           <button onclick="runCommand('get KLXV')">GET METAR KLXV (9,927 FT)</button>
@@ -386,8 +392,34 @@
           [2700, 2600, 2500, 2380, 2260, 2140, 2010, 1900]
         ],
         pilotArm: 2180, attArm: 3100, litArm: 3550, rackArm: 3900
+      },
+      EC135P2PLUS: {
+        name: 'Airbus EC135 P2+ (PW206B2)',
+        short: 'EC135 P2+',
+        emptyKg: 1925, emptyLong: 4335, mtow: 2910, cap: 547.5, auxCap: 709.1,
+        fuelMass: [0, 150, 350, 547.5, 709.1], fuelLong: [4360, 4380, 4405, 4430, 4465],
+        envGw: [1650, 2300, 2720, 2910], envFwd: [4100, 4120, 4160, 4200], envAft: [4490, 4475, 4445, 4420],
+        paGrid: [-2000, 0, 2000, 4000, 6000, 8000, 10000, 12000],
+        oge: [
+          [2910, 2910, 2910, 2910, 2910, 2910, 2910, 2820],
+          [2910, 2910, 2910, 2910, 2910, 2890, 2800, 2690],
+          [2910, 2910, 2910, 2910, 2860, 2770, 2660, 2550],
+          [2910, 2910, 2900, 2830, 2730, 2630, 2520, 2410],
+          [2900, 2840, 2770, 2680, 2580, 2470, 2360, 2250],
+          [2780, 2710, 2620, 2520, 2420, 2310, 2200, 2090],
+          [2620, 2540, 2450, 2350, 2250, 2140, 2030, 1920],
+          [2450, 2370, 2280, 2180, 2080, 1970, 1860, 1750]
+        ],
+        pilotArm: 2590, attArm: 3550, litArm: 4150, rackArm: 4650
       }
     };
+
+    function resolveAirframeKey(raw) {
+      const u = String(raw || 'H145').toUpperCase();
+      if (u.includes('135')) return 'EC135P2PLUS';
+      if (u.includes('429') || u.includes('BELL')) return 'BELL429';
+      return 'H145';
+    }
 
     const OFFLINE_METARS = {
       KAPA: { elev: 5885, oat: 18, qnh: 29.95, vis: 10, ceil: 25000, cat: 'VFR', raw: 'KAPA 050550Z 18010KT 10SM SCT050 18/04 A2995 RMK AO2' },
@@ -396,10 +428,13 @@
       KASE: { elev: 7820, oat: 0, qnh: 29.85, vis: 2, ceil: 900, cat: 'IFR', raw: 'KASE 050550Z 34005KT 2SM OVC009 00/M01 A2985 RMK AO2' },
       KBOS: { elev: 20, oat: 12, qnh: 29.98, vis: 10, ceil: 8000, cat: 'VFR', raw: 'KBOS 050554Z 24014KT 10SM FEW035 BKN080 12/04 A2998' },
       KMHT: { elev: 266, oat: 10, qnh: 29.96, vis: 7, ceil: 4500, cat: 'VFR', raw: 'KMHT 050553Z 23009KT 7SM SCT025 BKN045 10/04 A2996' },
-      KPWM: { elev: 76, oat: 8, qnh: 29.94, vis: 4, ceil: 900, cat: 'IFR', raw: 'KPWM 050551Z 21011G18KT 4SM BR BKN009 OVC018 08/06 A2994' }
+      KPWM: { elev: 76, oat: 8, qnh: 29.94, vis: 4, ceil: 900, cat: 'IFR', raw: 'KPWM 050551Z 21011G18KT 4SM BR BKN009 OVC018 08/06 A2994' },
+      KCON: { elev: 342, oat: 18, qnh: 29.92, vis: 10, ceil: 12000, cat: 'VFR', raw: 'KCON 050551Z 22008KT 10SM SCT120 18/07 A2992' },
+      KPSM: { elev: 100, oat: 18, qnh: 29.92, vis: 10, ceil: 12000, cat: 'VFR', raw: 'KPSM 050555Z 21009KT 10SM FEW100 18/08 A2992' }
     };
 
     const PRESETS = {
+      realcase: { label: 'REAL TEST CASE: EC135 P2+ (§135.267 DUTY)', verdict: 'NO-GO', color: 'var(--red)', rule: '14 CFR § 135.267 (14.0-hr Crew Duty Limit) + Std Tank', airframe: 'EC135P2PLUS', elev: 2500, oat: 18.33, qnh: 29.92, fuel: 568, payload: 131.5, crew: 197.8, hw: 0, dist: 204, speedCapKts: 110, groundTimeMin: 78, elapsedDutyHr: 10.9, maxDutyHr: 14.0, auxTank: false, corridor: 'BASE -> LZ (95NM) -> HOSP (67NM) -> BASE (42NM)', detail: 'Airbus EC135 P2+ 7-leg HEMS (187 gal / 568 kg fuel, 110 KT cap, 10.9 hr elapsed duty + 78 min cold load/unload).' },
       go: { label: 'NOMINAL GO (KAPA-KDEN-KLXV)', verdict: 'APPROVED', color: 'var(--accent)', rule: '14 CFR § 135.609 Table 1 (Mountainous Day XC)', airframe: 'H145', elev: 5885, oat: 18, qnh: 29.95, fuel: 420, payload: 140, crew: 192, hw: 8, dist: 45, corridor: 'KAPA -> KDEN -> KLXV', detail: 'All stations >= 1000 ft / 3.0 SM; OGE hover & reserve margins nominal.' },
       highda: { label: 'HIGH-DA OGE DEFICIT + DEFUEL (KLXV)', verdict: 'NO-GO', color: 'var(--red)', rule: 'RFM OGE Hover Ceiling @ 13,781 ft DA', airframe: 'H145', elev: 9927, oat: 28, qnh: 29.70, fuel: 580, payload: 210, crew: 192, hw: 12, dist: 38, corridor: 'KAPA -> KLXV', detail: 'Leadville KLXV 9,927 ft MSL @ 28C exceeds H145 OGE hover ceiling.' },
       headwind: { label: 'HIGH-HEADWIND §135.209 BREACH', verdict: 'NO-GO', color: 'var(--red)', rule: '14 CFR § 135.209 (20-min VFR Fuel Reserve)', airframe: 'H145', elev: 5434, oat: 20, qnh: 29.92, fuel: 215, payload: 160, crew: 192, hw: 65, dist: 75, corridor: 'KDEN -> KCYS', detail: '65 kt headwind drops GS to 74 kt; landing fuel breaches 20-min VFR reserve.' },
@@ -410,37 +445,61 @@
     };
 
     function evaluateOfflineKinematics(p) {
-      const s = SPECS[p.airframe] || SPECS.H145;
+      const s = SPECS[resolveAirframeKey(p.airframe)] || SPECS.H145;
       const pa = computePaFt(p.elev, p.qnh);
       const da = computeDaFt(pa, p.oat);
       const gw = s.emptyKg + p.fuel + p.payload + p.crew;
-      const fArm = interp1d(Math.min(s.cap, Math.max(0, p.fuel)), s.fuelMass, s.fuelLong);
+      const maxFuelCap = p.auxTank && s.auxCap ? s.auxCap : s.cap;
+      const tankExcessKg = Math.max(0, p.fuel - maxFuelCap);
+      const fArm = interp1d(Math.min(s.auxCap || s.cap, Math.max(0, p.fuel)), s.fuelMass, s.fuelLong);
       const longCg = (s.emptyKg * s.emptyLong + p.fuel * fArm + (p.crew * 0.48) * s.pilotArm + (p.crew * 0.52) * s.attArm + (p.payload * 0.65) * s.litArm + (p.payload * 0.35) * s.rackArm) / gw;
       const fwdLim = interp1d(gw, s.envGw, s.envFwd);
       const aftLim = interp1d(gw, s.envGw, s.envAft);
       const maxOge = Math.min(s.mtow, interp2d(pa, p.oat, s.paGrid, OAT_GRID, s.oge));
       const ogeMargin = maxOge - gw;
-      const tas = s.short === 'H145'
-        ? 135 + (pa / 2000) * 1.5 - ((gw - 2500) / 1200) * 5 + (p.oat - 15) * 0.1
-        : 142 + (pa / 2000) * 1.8 - ((gw - 2200) / 975) * 6 + (p.oat - 15) * 0.1;
-      const ff = s.short === 'H145'
-        ? 210 + ((gw - 2500) / 1200) * 45 - (pa / 5000) * 8 + (p.oat / 50) * 6
-        : 195 + ((gw - 2200) / 975) * 40 - (pa / 5000) * 7 + (p.oat / 50) * 5;
+      let rawTas;
+      let ff;
+      if (s.short === 'H145') {
+        rawTas = 135 + (pa / 2000) * 1.5 - ((gw - 2500) / 1200) * 5 + (p.oat - 15) * 0.1;
+        ff = 210 + ((gw - 2500) / 1200) * 45 - (pa / 5000) * 8 + (p.oat / 50) * 6;
+      } else if (s.short === 'EC135 P2+') {
+        rawTas = 136 + (pa / 2000) * 1.4 - ((gw - 2000) / 910) * 6 + (p.oat - 15) * 0.1;
+        ff = 172 + ((gw - 2000) / 910) * 32 - (pa / 5000) * 7 + (p.oat / 50) * 4.5;
+      } else {
+        rawTas = 142 + (pa / 2000) * 1.8 - ((gw - 2200) / 975) * 6 + (p.oat - 15) * 0.1;
+        ff = 195 + ((gw - 2200) / 975) * 40 - (pa / 5000) * 7 + (p.oat / 50) * 5;
+      }
+      const tas = p.speedCapKts ? Math.min(rawTas, p.speedCapKts) : rawTas;
       const gs = Math.max(20, tas - p.hw);
+      const flightTimeMin = (p.dist / gs) * 60;
+      const groundTimeMin = p.groundTimeMin || 0;
+      const elapsedDutyHr = p.elapsedDutyHr || 0;
+      const maxDutyHr = p.maxDutyHr || 14.0;
+      const projectedDutyHr = elapsedDutyHr + (flightTimeMin + groundTimeMin) / 60;
+      const dutyMarginMin = (maxDutyHr - projectedDutyHr) * 60;
+      const hotLoadSavingsMin = dutyMarginMin < 0 ? Math.ceil(-dutyMarginMin) : 0;
       const burn = (p.dist / gs) * ff;
       const remFuel = p.fuel - burn;
       const res20 = (20 / 60) * ff;
       const resMargin = remFuel - res20;
 
-      let advisory = '';
+      const advisories = [];
       if (gw > s.mtow || ogeMargin < 0) {
         const excess = Math.ceil(gw - Math.min(s.mtow, maxOge));
-        advisory = `ACTIONABLE MITIGATION: DEFUEL / OFFLOAD ${excess} KG TO CLEAR ${gw > s.mtow ? 'MTOW' : 'OGE HOVER CEILING'}`;
-      } else if (resMargin < 0) {
-        advisory = `ACTIONABLE MITIGATION: REFUEL +${Math.ceil(-resMargin)} KG JET-A FOR 14 CFR § 135.209 20-MIN RESERVE`;
+        advisories.push(`DEFUEL / OFFLOAD ${excess} KG TO CLEAR ${gw > s.mtow ? 'MTOW' : 'OGE HOVER CEILING'}`);
       }
+      if (tankExcessKg > 0) {
+        advisories.push(`FUEL EXCEEDS STD TANK (${maxFuelCap.toFixed(1)} KG) BY ${tankExcessKg.toFixed(1)} KG — REQUIRE AUX TANK OR REFUEL STOP`);
+      }
+      if (dutyMarginMin < 0) {
+        advisories.push(`14 CFR § 135.267 DUTY EXCEEDED (${projectedDutyHr.toFixed(2)}/${maxDutyHr.toFixed(1)} HR) — SAVE ${hotLoadSavingsMin} MIN VIA HOT LOAD OR CREW SWAP`);
+      }
+      if (resMargin < 0) {
+        advisories.push(`REFUEL +${Math.ceil(-resMargin)} KG JET-A FOR 14 CFR § 135.209 20-MIN RESERVE`);
+      }
+      const advisory = advisories.length > 0 ? `ACTIONABLE MITIGATION: ${advisories.join(' | ')}` : '';
 
-      return { s, pa, da, gw, longCg, fwdLim, aftLim, maxOge, ogeMargin, tas, gs, ff, burn, remFuel, resMargin, advisory };
+      return { s, pa, da, gw, longCg, fwdLim, aftLim, maxOge, ogeMargin, tas, gs, ff, burn, remFuel, resMargin, tankExcessKg, maxFuelCap, projectedDutyHr, maxDutyHr, dutyMarginMin, hotLoadSavingsMin, advisory };
     }
 
     let ws = null;
@@ -458,6 +517,7 @@
     const metricRes = document.getElementById('metricRes');
     const metricWire = document.getElementById('metricWire');
     const metricCg = document.getElementById('metricCg');
+    const metricDuty = document.getElementById('metricDuty');
     const advisoryBox = document.getElementById('advisoryBox');
 
     function updateTelemetryCards(verdictLabel, verdictColor, k) {
@@ -472,6 +532,15 @@
       metricRes.textContent = `${k.resMargin >= 0 ? '+' : ''}${Math.round(k.resMargin)} kg`;
       metricRes.style.color = k.resMargin < 0 ? 'var(--red)' : 'var(--accent)';
       metricCg.textContent = `${k.longCg.toFixed(0)} [${k.fwdLim.toFixed(0)}-${k.aftLim.toFixed(0)}]`;
+      if (metricDuty) {
+        if (Number.isFinite(k.projectedDutyHr) && k.projectedDutyHr > 0) {
+          metricDuty.textContent = `${k.projectedDutyHr.toFixed(2)} / ${(k.maxDutyHr || 14).toFixed(1)} hr (${k.dutyMarginMin >= 0 ? '+' : ''}${Math.round(k.dutyMarginMin)} min)`;
+          metricDuty.style.color = k.dutyMarginMin < 0 ? 'var(--red)' : k.dutyMarginMin < 15 ? 'var(--amber)' : 'var(--accent)';
+        } else {
+          metricDuty.textContent = 'NOMINAL (< 14.0 HR)';
+          metricDuty.style.color = 'var(--accent)';
+        }
+      }
       if (k.advisory) {
         advisoryBox.textContent = k.advisory;
         advisoryBox.style.display = 'block';
@@ -556,12 +625,14 @@
         if (rep.audit_trace) rep.audit_trace.forEach((t) => log('out', `  | ${t}`));
       } else if (env.event === 'KINEMATICS_EVALUATION') {
         const k = env.payload;
-        const s = SPECS[k.airframe.includes('429') ? 'BELL429' : 'H145'];
+        const s = SPECS[resolveAirframeKey(k.airframe)];
         updateTelemetryCards(k.verdict, k.verdict === 'GO' ? 'var(--accent)' : 'var(--red)', {
           s, pa: k.pressure_altitude_ft, da: k.density_altitude_ft,
           gw: k.mass_balance.gross_weight_kg, longCg: k.mass_balance.cg_long_mm,
           fwdLim: k.mass_balance.fwd_limit_mm, aftLim: k.mass_balance.aft_limit_mm,
           ogeMargin: k.oge_margin_kg, resMargin: k.reserve_margin_kg,
+          projectedDutyHr: k.projected_duty_hr || 0, maxDutyHr: k.max_duty_hr || 14.0,
+          dutyMarginMin: k.duty_margin_min ?? 840,
           advisory: k.actionable_advisory || ''
         });
         log(k.is_feasible ? 'pass' : 'fail', `[RUST FFI] ${k.airframe}: ${k.verdict} (${k.limiting_factor}) | DA=${Math.round(k.density_altitude_ft)}ft | OGE=${k.oge_margin_kg.toFixed(1)}kg | Reserve=${k.reserve_margin_kg.toFixed(1)}kg`);
@@ -619,14 +690,14 @@
       const action = parts[0].toLowerCase();
 
       if (action === 'help') {
-        log('out', 'Commands: preset <go|highda|headwind|sigmet|ifr|marginal|nogo> | kinematics <H145|BELL429> [ELEV] [FUEL] [OAT] [HW] | eval [DEP] [INT...] [DEST] | get <ICAO> | ping | clear');
+        log('out', 'Commands: preset <realcase|go|highda|headwind|sigmet|ifr|marginal|nogo> | kinematics <H145|BELL429|EC135P2+> [ELEV] [FUEL] [OAT] [HW] | eval [DEP] [INT...] [DEST] | get <ICAO> | ping | clear');
       } else if (action === 'clear') {
         clearConsole();
       } else if (action === 'ping') {
         sendPing();
       } else if (action === 'preset' && parts[1]) {
         const k = parts[1].toLowerCase();
-        if (!runPreset(k)) log('fail', `Unknown preset "${k}". Valid: go, highda, headwind, sigmet, ifr, marginal, nogo`);
+        if (!runPreset(k)) log('fail', `Unknown preset "${k}". Valid: realcase, go, highda, headwind, sigmet, ifr, marginal, nogo`);
       } else if (action === 'get' && parts[1]) {
         const st = parts[1].toUpperCase();
         if (!sendJson({ action: 'GET_CONDITIONS', request_id: `get-${++reqSeq}`, params: { station: st } })) {
@@ -640,22 +711,23 @@
           }
         }
       } else if (action === 'kinematics') {
-        const af = (parts[1] || 'H145').toUpperCase().includes('429') ? 'BELL429' : 'H145';
-        const elev = parseFloat(parts[2]) || 5885;
-        const fuel = parseFloat(parts[3]) || 420;
+        const af = resolveAirframeKey(parts[1] || 'H145');
+        const elev = Number.isFinite(parseFloat(parts[2])) ? parseFloat(parts[2]) : 5885;
+        const fuel = Number.isFinite(parseFloat(parts[3])) ? parseFloat(parts[3]) : 420;
         const oat = Number.isFinite(parseFloat(parts[4])) ? parseFloat(parts[4]) : 18;
         const hw = Number.isFinite(parseFloat(parts[5])) ? parseFloat(parts[5]) : 10;
+        const afId = af === 'EC135P2PLUS' ? 2 : af === 'BELL429' ? 1 : 0;
         const sent = sendJson({
           action: 'EVALUATE_KINEMATICS',
           request_id: `kin-${++reqSeq}`,
           params: {
             station: elev > 9000 ? 'KLXV' : 'KAPA',
-            kinematics: { airframe_id: af === 'BELL429' ? 1 : 0, station_elevation_ft: elev, true_course_deg: 270, leg_distance_nm: 45, fuel_weight_kg: fuel, payloads: [{ station_id: 0, weight_kg: 92 }, { station_id: af === 'BELL429' ? 4 : 2, weight_kg: 100 }, { station_id: 6, weight_kg: 140 }] }
+            kinematics: { airframe_id: afId, station_elevation_ft: elev, true_course_deg: 270, leg_distance_nm: 45, fuel_weight_kg: fuel, payloads: [{ station_id: 0, weight_kg: 92 }, { station_id: af === 'BELL429' ? 4 : 2, weight_kg: 100 }, { station_id: 6, weight_kg: 140 }] }
           }
         });
         if (!sent) {
           const k = evaluateOfflineKinematics({ airframe: af, elev, oat, qnh: elev > 9000 ? 29.70 : 29.95, fuel, payload: 140, crew: 192, hw, dist: 45 });
-          const isGo = k.gw <= k.s.mtow && k.ogeMargin >= 0 && k.resMargin >= 0;
+          const isGo = k.gw <= k.s.mtow && k.ogeMargin >= 0 && k.resMargin >= 0 && k.tankExcessKg === 0 && k.dutyMarginMin >= 0;
           updateTelemetryCards(isGo ? 'GO' : 'NO-GO', isGo ? 'var(--accent)' : 'var(--red)', k);
           log(isGo ? 'pass' : 'fail', `[OFFLINE RFM] ${k.s.name}: ${isGo ? 'GO' : 'NO-GO'} | PA=${Math.round(k.pa)}ft DA=${Math.round(k.da)}ft | GW=${Math.round(k.gw)}/${k.s.mtow}kg | OGE=${k.ogeMargin >= 0 ? '+' : ''}${Math.round(k.ogeMargin)}kg | Reserve=${k.resMargin >= 0 ? '+' : ''}${Math.round(k.resMargin)}kg`);
           if (k.advisory) log('warn', `  | ${k.advisory}`);

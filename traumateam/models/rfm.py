@@ -1,7 +1,7 @@
 """Pydantic & Dataclass Schemas for Rotorcraft Flight Manual (RFM) Performance Tables."""
 
 from __future__ import annotations
-from typing import List, Dict, Optional, Tuple
+from typing import Dict, List, Optional, Sequence
 from pydantic import BaseModel, Field
 
 class StationArm(BaseModel):
@@ -43,9 +43,9 @@ class CGEnvelopePoint(BaseModel):
 
 class RFMPerformanceGrid(BaseModel):
     name: str
-    pa_grid_ft: List[float]       # e.g., [-2000, 0, 2000, 4000, 6000, 8000, 10000, 12000, 14000]
-    oat_grid_c: List[float]       # e.g., [-20, -10, 0, 10, 20, 30, 40, 50]
-    weight_table_kg: List[List[float]] # 2D array [len(pa), len(oat)]
+    pa_grid_ft: Sequence[float]       # e.g., [-2000, 0, 2000, 4000, 6000, 8000, 10000, 12000, 14000]
+    oat_grid_c: Sequence[float]       # e.g., [-20, -10, 0, 10, 20, 30, 40, 50]
+    weight_table_kg: Sequence[Sequence[float]] # 2D array [len(pa), len(oat)]
 
 class RFMCruiseGrid(BaseModel):
     pa_grid_ft: List[float]
