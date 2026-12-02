@@ -1,7 +1,7 @@
 # TraumaTeam: Deterministic HEMS Mission Feasibility & Dispatch Engine
 
-[![CI/CD Pipeline](https://github.com/Cappuccino-san/Trauma-Team/actions/workflows/ci.yml/badge.svg)](https://github.com/Cappuccino-san/Trauma-Team/actions/workflows/ci.yml)
-[![GitHub Pages](https://github.com/Cappuccino-san/Trauma-Team/actions/workflows/pages.yml/badge.svg)](https://cappuccino-san.github.io/Trauma-Team/)
+[![CI/CD Pipeline](https://github.com/Cappuccino-san/Trauma-Team/workflows/CI/CD%20Pipeline/badge.svg)](https://github.com/Cappuccino-san/Trauma-Team/actions/workflows/ci.yml)
+[![GitHub Pages](https://github.com/Cappuccino-san/Trauma-Team/workflows/Deploy%20to%20GitHub%20Pages/badge.svg)](https://cappuccino-san.github.io/Trauma-Team/)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-3776AB.svg?logo=python&logoColor=white)](https://www.python.org/)
 [![Rust 1.85+](https://img.shields.io/badge/rust-1.85+-DEA584.svg?logo=rust&logoColor=white)](https://www.rust-lang.org/)
 [![Go 1.24+](https://img.shields.io/badge/go-1.24+-00ADD8.svg?logo=go&logoColor=white)](https://go.dev/)
