@@ -5,6 +5,7 @@ for wind-corrected groundspeed (GS), wind correction angle (WCA), and leg time e
 """
 
 from __future__ import annotations
+
 import math
 from dataclasses import dataclass
 

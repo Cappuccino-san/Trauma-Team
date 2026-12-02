@@ -5,45 +5,46 @@ shifted CG envelope compliance, wind-corrected groundspeed, and local density al
 """
 
 from __future__ import annotations
+
 import math
 from datetime import datetime, timezone
-from typing import List
 
-from traumateam.models.rfm import RFMAirframeSpec
-from traumateam.models.mission import (
-    MissionProfile,
-    LegType,
-    PayloadItem,
-)
-from traumateam.models.weather import CorridorWeather
-from traumateam.models.verdict import (
-    DispatchVerdict,
-    LimitingFactor,
-    ComplianceMetric,
-    MissionLegReport,
-    DispatchEvaluation,
+from traumateam.core.atmosphere import (
+    density_altitude_ft,
+    pressure_altitude_ft,
 )
 from traumateam.core.kinematics import (
     great_circle_distance_nm,
     initial_bearing_deg,
     solve_wind_triangle,
 )
-from traumateam.core.atmosphere import (
-    pressure_altitude_ft,
-    density_altitude_ft,
+from traumateam.models.mission import (
+    LegType,
+    MissionProfile,
+    PayloadItem,
 )
+from traumateam.models.rfm import RFMAirframeSpec
+from traumateam.models.verdict import (
+    ComplianceMetric,
+    DispatchEvaluation,
+    DispatchVerdict,
+    LimitingFactor,
+    MissionLegReport,
+)
+from traumateam.models.weather import CorridorWeather
 from traumateam.performance.mass_balance import compute_mass_and_balance
 from traumateam.performance.rfm_engine import RFMPerformanceEngine
-from traumateam.weather_terrain.weather_eval import interpolate_winds_aloft, evaluate_corridor_weather
-from traumateam.weather_terrain.terrain_clearance import evaluate_terrain_and_obstacles
 from traumateam.regulations.fuel_reserves import evaluate_fuel_reserves
+from traumateam.weather_terrain.terrain_clearance import evaluate_terrain_and_obstacles
+from traumateam.weather_terrain.weather_eval import evaluate_corridor_weather, interpolate_winds_aloft
+
 
 class MissionSimulationIntegrator:
     def __init__(self, airframe: RFMAirframeSpec):
         self.airframe = airframe
         self.rfm_engine = RFMPerformanceEngine(airframe)
 
-    def _get_active_payloads(self, all_payloads: List[PayloadItem], leg_idx: int) -> List[PayloadItem]:
+    def _get_active_payloads(self, all_payloads: list[PayloadItem], leg_idx: int) -> list[PayloadItem]:
         active = []
         for p in all_payloads:
             if leg_idx >= p.loaded_at_leg:
@@ -67,9 +68,9 @@ class MissionSimulationIntegrator:
             raise ValueError(f"Invalid ambient temperature: {ambient_temp_c}")
 
         timestamp_utc = datetime.now(timezone.utc).isoformat()
-        audit_trace: List[str] = []
-        mitigation_actions: List[str] = []
-        legs_report: List[MissionLegReport] = []
+        audit_trace: list[str] = []
+        mitigation_actions: list[str] = []
+        legs_report: list[MissionLegReport] = []
 
         audit_trace.append(f"Starting Mission Simulation ID '{mission.mission_id}' with Tail '{mission.tail_number}' ({self.airframe.model_name})")
         audit_trace.append(f"Airframe MTOW: {self.airframe.mtow_kg:.1f} kg | Initial Fuel: {mission.initial_fuel_kg:.1f} kg")
@@ -153,10 +154,10 @@ class MissionSimulationIntegrator:
 
             # Active payload at start of leg
             active_payloads = self._get_active_payloads(mission.payloads, leg_idx)
-            
+
             # Mass & Balance snapshot before leg operations (clamped to non-negative physical fuel mass)
             mb_start = compute_mass_and_balance(self.airframe, max(0.0, current_fuel_kg), active_payloads)
-            
+
             audit_trace.append(
                 f"Start Leg {leg_idx}: GW={mb_start.gross_weight_kg:.1f} kg, Fuel={current_fuel_kg:.1f} kg, "
                 f"CG_long={mb_start.cg_long_mm:.1f} mm [{mb_start.fwd_limit_mm:.1f} to {mb_start.aft_limit_mm:.1f}], "
@@ -208,10 +209,10 @@ class MissionSimulationIntegrator:
                 else:
                     leg_dist_nm = great_circle_distance_nm(leg.origin.geo_coord, leg.destination.geo_coord)
                 true_course = initial_bearing_deg(leg.origin.geo_coord, leg.destination.geo_coord)
-                
+
                 # Interpolate winds aloft at cruise altitude
                 wind_at_alt = interpolate_winds_aloft(leg.planned_cruise_altitude_msl_ft, weather.winds_aloft_profile)
-                
+
                 # True Airspeed from RFM tables, capped by operator speed ceiling if specified
                 if leg.target_tas_kts is not None:
                     tas_kts = leg.target_tas_kts
@@ -219,7 +220,7 @@ class MissionSimulationIntegrator:
                     tas_kts = self.rfm_engine.get_cruise_tas_knots(cruise_pa, ambient_temp_c, mb_start.gross_weight_kg)
                 if mission.max_allowable_speed_kts is not None and mission.max_allowable_speed_kts > 0.0:
                     tas_kts = min(tas_kts, mission.max_allowable_speed_kts)
-                
+
                 # Solve wind triangle
                 wt = solve_wind_triangle(true_course, tas_kts, wind_at_alt)
                 if not wt.is_flyable:
@@ -297,7 +298,7 @@ class MissionSimulationIntegrator:
 
             # Mass & Balance snapshot at end of leg (clamped to non-negative physical fuel mass)
             mb_end = compute_mass_and_balance(self.airframe, physical_fuel_kg, active_payloads)
-            
+
             if not mb_end.is_overall_compliant:
                 audit_trace.append(f"MB VIOLATION at end of Leg {leg_idx}: {mb_end.detail_message}")
                 if overall_verdict != DispatchVerdict.NO_GO:
@@ -308,7 +309,7 @@ class MissionSimulationIntegrator:
             # Hover & Helipad Performance Verification
             max_allowable_gw = self.airframe.mtow_kg
             hover_margin = 0.0
-            metrics: List[ComplianceMetric] = []
+            metrics: list[ComplianceMetric] = []
 
             # 1. Scene Operations: OGE / IGE Hover check
             if leg.leg_type == LegType.SCENE_OPERATIONS or hover_oge_min > 0.0:
@@ -408,7 +409,7 @@ class MissionSimulationIntegrator:
         # 3. Post-Mission Fuel Reserve Evaluation (FAR 135.209)
         ref_cruise_pa = pressure_altitude_ft(2000.0, altimeter_inhg=altimeter_inhg)
         ref_cruise_ff = self.rfm_engine.get_cruise_fuel_flow_kg_per_hr(ref_cruise_pa, ambient_temp_c, mb_end.gross_weight_kg)
-        
+
         reserve_eval = evaluate_fuel_reserves(
             remaining_fuel_kg=current_fuel_kg,
             cruise_fuel_flow_kg_hr=ref_cruise_ff,

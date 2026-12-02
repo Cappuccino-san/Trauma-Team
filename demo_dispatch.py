@@ -19,7 +19,7 @@ import argparse
 import json
 import sys
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from traumateam.core.units import fahrenheit_to_celsius, gallons_to_kg, lbs_to_kg_val
 from traumateam.dispatch.decision_engine import TraumaTeamDispatchEngine
@@ -43,7 +43,7 @@ class TerminalColors:
     BOLD = "\033[1m"
     DIM = "\033[2m"
     UNDERLINE = "\033[4m"
-    
+
     # Foreground colors
     BLACK = "\033[30m"
     RED = "\033[31m"
@@ -53,14 +53,14 @@ class TerminalColors:
     MAGENTA = "\033[35m"
     CYAN = "\033[36m"
     WHITE = "\033[37m"
-    
+
     # Bright foreground
     BRIGHT_GREEN = "\033[92m"
     BRIGHT_YELLOW = "\033[93m"
     BRIGHT_RED = "\033[91m"
     BRIGHT_CYAN = "\033[96m"
     BRIGHT_WHITE = "\033[97m"
-    
+
     # Backgrounds
     BG_GREEN = "\033[42m"
     BG_RED = "\033[41m"
@@ -89,7 +89,7 @@ class ScenarioExecutionResult:
     passed: bool
     evaluation: DispatchEvaluation
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "scenario_id": self.scenario_id,
             "title": self.title,
@@ -537,7 +537,7 @@ def build_scenario_6(engine: TraumaTeamDispatchEngine) -> tuple[str, MissionProf
 # SCENARIO SUITE REGISTRY
 # ==============================================================================
 
-def get_scenario_suite() -> Dict[int, ScenarioDefinition]:
+def get_scenario_suite() -> dict[int, ScenarioDefinition]:
     """Returns the certified benchmark suite of 6 operational scenarios."""
     return {
         1: ScenarioDefinition(
@@ -591,7 +591,7 @@ def get_scenario_suite() -> Dict[int, ScenarioDefinition]:
     }
 
 
-def execute_scenario(scenario_id: int, engine: Optional[TraumaTeamDispatchEngine] = None) -> ScenarioExecutionResult:
+def execute_scenario(scenario_id: int, engine: TraumaTeamDispatchEngine | None = None) -> ScenarioExecutionResult:
     """Executes a single scenario and returns verification result."""
     if engine is None:
         engine = TraumaTeamDispatchEngine()
@@ -692,7 +692,7 @@ def render_scenario_board(result: ScenarioExecutionResult) -> None:
     print(f"{c.DIM}{'═' * width}{c.RESET}")
 
 
-def render_suite_matrix(results: List[ScenarioExecutionResult]) -> None:
+def render_suite_matrix(results: list[ScenarioExecutionResult]) -> None:
     c = TerminalColors
     width = 96
     print(f"\n{c.BOLD}{c.BRIGHT_CYAN}{'═' * width}{c.RESET}")
@@ -725,7 +725,7 @@ def render_suite_matrix(results: List[ScenarioExecutionResult]) -> None:
 # MAIN CLI ENTRYPOINT
 # ==============================================================================
 
-def main(argv: Optional[List[str]] = None) -> int:
+def main(argv: list[str] | None = None) -> int:
     """Main CLI entry point for traumateam-demo."""
     parser = argparse.ArgumentParser(
         prog="traumateam-demo",
@@ -759,7 +759,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     engine = TraumaTeamDispatchEngine()
 
     scenario_ids = [args.scenario] if args.scenario else sorted(suite.keys())
-    results: List[ScenarioExecutionResult] = []
+    results: list[ScenarioExecutionResult] = []
 
     for sid in scenario_ids:
         res = execute_scenario(sid, engine=engine)

@@ -11,19 +11,20 @@ Covers:
 """
 
 import pytest
-from traumateam.dispatch.decision_engine import TraumaTeamDispatchEngine
+
 from traumateam.core.kinematics import WindVector, solve_wind_triangle
-from traumateam.models.mission import Waypoint, PayloadItem, LegSpec, LegType, MissionProfile
+from traumateam.dispatch.decision_engine import TraumaTeamDispatchEngine
+from traumateam.models.mission import LegSpec, LegType, MissionProfile, PayloadItem, Waypoint
+from traumateam.models.verdict import DispatchVerdict, LimitingFactor
 from traumateam.models.weather import (
     CorridorWeather,
-    METARObservation,
-    WindsAloftLayer,
-    WeatherHazardAdvisory,
-    HazardType,
-    HazardSeverity,
     FlightRuleCategory,
+    HazardSeverity,
+    HazardType,
+    METARObservation,
+    WeatherHazardAdvisory,
+    WindsAloftLayer,
 )
-from traumateam.models.verdict import DispatchVerdict, LimitingFactor
 from traumateam.performance.airframes.h145 import get_h145_rfm_spec
 from traumateam.performance.mass_balance import compute_mass_and_balance
 from traumateam.regulations.fuel_reserves import evaluate_fuel_reserves
@@ -434,7 +435,7 @@ def test_ifr_fuel_reserves_and_mid_mission_fuel_exhaustion(dispatch_engine):
 
 def test_nan_inf_and_boundary_safety_guards(dispatch_engine):
     """Verifies NaN/Inf/non-physical guards across kinematics, atmosphere, fuel reserves, and empty-leg missions."""
-    from traumateam.core.atmosphere import pressure_altitude_ft, density_altitude_ft, speed_of_sound_knots
+    from traumateam.core.atmosphere import density_altitude_ft, pressure_altitude_ft, speed_of_sound_knots
 
     # 1. Wind triangle rejects NaN, Inf, negative wind speed, and exact crosswind == TAS
     for bad_res in [

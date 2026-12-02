@@ -5,14 +5,16 @@ determinations required for RFM chart entry.
 """
 
 from __future__ import annotations
+
 import math
+
 from .units import (
     FEET_TO_METERS,
+    INHG_TO_HPA,
     METERS_TO_FEET,
-    celsius_to_kelvin,
     STD_SEA_LEVEL_PRESSURE_HPA,
     STD_SEA_LEVEL_PRESSURE_INHG,
-    INHG_TO_HPA,
+    celsius_to_kelvin,
 )
 
 # Standard Atmosphere Constants (Troposphere up to 11,000 m / 36,089 ft)
@@ -115,7 +117,7 @@ def density_altitude_ft(
     density_ratio = rho / RHO0_KG_PER_M3
     if density_ratio <= 0.0:
         return 50000.0  # Stratospheric limit safeguard
-    
+
     da_ft = t0_ft * (1.0 - math.pow(density_ratio, 1.0 / density_exponent))
     return da_ft
 

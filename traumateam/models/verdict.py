@@ -1,9 +1,11 @@
 """Dispatch Verdict & Limiting Factors for HEMS Operations under FAA Part 135."""
 
 from __future__ import annotations
+
 from enum import Enum
+
 from pydantic import BaseModel, Field
-from typing import List, Optional
+
 
 class DispatchVerdict(str, Enum):
     GO = "GO"
@@ -39,7 +41,7 @@ class ComplianceMetric(BaseModel):
     margin: float
     unit: str
     is_compliant: bool
-    notes: Optional[str] = None
+    notes: str | None = None
 
 class MissionLegReport(BaseModel):
     leg_index: int
@@ -61,7 +63,7 @@ class MissionLegReport(BaseModel):
     da_ft: float
     max_allowable_gw_kg: float
     hover_margin_kg: float
-    metrics: List[ComplianceMetric] = Field(default_factory=list)
+    metrics: list[ComplianceMetric] = Field(default_factory=list)
 
 class DispatchEvaluation(BaseModel):
     verdict: DispatchVerdict
@@ -85,6 +87,6 @@ class DispatchEvaluation(BaseModel):
     duty_margin_min: float = 840.0
     hot_load_savings_required_min: float = 0.0
     fuel_tank_excess_kg: float = 0.0
-    legs: List[MissionLegReport] = Field(default_factory=list)
-    mitigation_actions: List[str] = Field(default_factory=list)
-    audit_trace: List[str] = Field(default_factory=list)
+    legs: list[MissionLegReport] = Field(default_factory=list)
+    mitigation_actions: list[str] = Field(default_factory=list)
+    audit_trace: list[str] = Field(default_factory=list)

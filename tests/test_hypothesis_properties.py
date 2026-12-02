@@ -7,13 +7,16 @@ Proves mathematical invariants and aerodynamic boundary conditions across contin
 4. Physical bounding of Center of Gravity within station coordinate convex hulls.
 """
 
-from hypothesis import given, strategies as st, settings, HealthCheck
-from traumateam.core.kinematics import solve_wind_triangle, WindVector
+from hypothesis import HealthCheck, given, settings
+from hypothesis import strategies as st
+
 from traumateam.core.atmosphere import density_altitude_ft
-from traumateam.performance.airframes.h145 import get_h145_rfm_spec
-from traumateam.performance.rfm_engine import RFMPerformanceEngine
-from traumateam.performance.mass_balance import compute_mass_and_balance
+from traumateam.core.kinematics import WindVector, solve_wind_triangle
 from traumateam.models.mission import PayloadItem
+from traumateam.performance.airframes.h145 import get_h145_rfm_spec
+from traumateam.performance.mass_balance import compute_mass_and_balance
+from traumateam.performance.rfm_engine import RFMPerformanceEngine
+
 
 @given(
     tc=st.floats(min_value=0.0, max_value=359.999),

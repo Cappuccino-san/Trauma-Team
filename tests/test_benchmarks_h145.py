@@ -8,15 +8,17 @@ Validates operational edge cases against certified RFM tables:
 """
 
 import pytest
+
 from traumateam.dispatch.decision_engine import TraumaTeamDispatchEngine
 from traumateam.models.mission import Waypoint
+from traumateam.models.verdict import DispatchVerdict, LimitingFactor
 from traumateam.models.weather import (
     CorridorWeather,
+    FlightRuleCategory,
     METARObservation,
     WindsAloftLayer,
-    FlightRuleCategory,
 )
-from traumateam.models.verdict import DispatchVerdict, LimitingFactor
+
 
 @pytest.fixture
 def dispatch_engine():

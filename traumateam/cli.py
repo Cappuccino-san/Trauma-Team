@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import argparse
 import sys
-from typing import List, Optional
 
 from traumateam.dispatch.decision_engine import TraumaTeamDispatchEngine
 from traumateam.models.mission import Waypoint
@@ -394,7 +393,7 @@ def run_regulations(args: argparse.Namespace) -> int:
     return 0
 
 
-def main(argv: Optional[List[str]] = None) -> int:
+def main(argv: list[str] | None = None) -> int:
     """Entry point for the CLI."""
     parser = create_parser()
     if argv is None:

@@ -1,9 +1,12 @@
 """FAA 14 CFR § 135.209 Fuel Reserve Regulations & Operator Contingency Engine."""
 
 from __future__ import annotations
+
 import math
 from dataclasses import dataclass
-from traumateam.models.verdict import LimitingFactor, DispatchVerdict
+
+from traumateam.models.verdict import DispatchVerdict, LimitingFactor
+
 
 @dataclass(frozen=True)
 class FuelReserveReport:
@@ -54,7 +57,7 @@ def evaluate_fuel_reserves(
                 f"(remaining_fuel_kg={remaining_fuel_kg}, cruise_fuel_flow_kg_hr={cruise_fuel_flow_kg_hr})."
             ),
         )
-    
+
     # Fuel flow per minute
     fuel_per_min = cruise_fuel_flow_kg_hr / 60.0
     faa_required_kg = statutory_min * fuel_per_min

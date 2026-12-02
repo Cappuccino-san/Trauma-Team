@@ -1,18 +1,20 @@
 """NOAA Aviation Weather Center (AWC) Ingestion & Corridor Weather Evaluation Engine."""
 
 from __future__ import annotations
+
 from dataclasses import dataclass
-from typing import List, Optional
+
 import numpy as np
 
+from traumateam.core.kinematics import WindVector
+from traumateam.models.verdict import DispatchVerdict, LimitingFactor
 from traumateam.models.weather import (
     CorridorWeather,
-    WindsAloftLayer,
     HazardSeverity,
+    WindsAloftLayer,
 )
-from traumateam.core.kinematics import WindVector
-from traumateam.models.verdict import LimitingFactor, DispatchVerdict
-from traumateam.regulations.far135_609 import evaluate_far_135_609_compliance, WeatherComplianceReport
+from traumateam.regulations.far135_609 import WeatherComplianceReport, evaluate_far_135_609_compliance
+
 
 @dataclass(frozen=True)
 class CorridorWeatherVerdict:
@@ -22,12 +24,12 @@ class CorridorWeatherVerdict:
     compliance_report: WeatherComplianceReport
     worst_ceiling_ft: float
     worst_vis_sm: float
-    active_hazard_summary: Optional[str]
-    audit_notes: List[str]
+    active_hazard_summary: str | None
+    audit_notes: list[str]
 
 def interpolate_winds_aloft(
     altitude_msl_ft: float,
-    winds_profile: List[WindsAloftLayer]
+    winds_profile: list[WindsAloftLayer]
 ) -> WindVector:
     """Interpolates wind direction and speed at specified altitude from winds aloft profile."""
     if not winds_profile:
@@ -39,7 +41,7 @@ def interpolate_winds_aloft(
 
     alts = np.array([layer.altitude_msl_ft for layer in sorted_layers])
     speeds = np.array([layer.speed_kts for layer in sorted_layers])
-    
+
     # Decompose wind directions into u and v components to prevent 359 -> 010 discontinuity error!
     rads = np.radians([layer.direction_deg for layer in sorted_layers])
     u_comp = -speeds * np.sin(rads)

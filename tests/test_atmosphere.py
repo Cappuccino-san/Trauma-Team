@@ -1,16 +1,18 @@
 """Tests for Atmospheric Altimetry, Pressure Altitude, and Density Altitude."""
 
 import pytest
+
 from traumateam.core.atmosphere import (
+    density_altitude_ft,
     isa_temperature_c,
     pressure_altitude_ft,
-    density_altitude_ft,
 )
 from traumateam.core.units import (
     celsius_to_fahrenheit,
     fahrenheit_to_celsius,
     gallons_to_kg,
 )
+
 
 def test_isa_temperature_standard_altitudes():
     # Sea level ISA is exactly 15 C
@@ -23,7 +25,7 @@ def test_isa_temperature_standard_altitudes():
 def test_pressure_altitude_standard_and_non_standard():
     # At standard 29.92 inHg, PA equals geometric altitude
     assert pytest.approx(pressure_altitude_ft(5000.0, altimeter_inhg=29.92126), abs=1.0) == 5000.0
-    
+
     # Low pressure (29.42 inHg): exact barometric ICAO formula gives 5466.8 ft
     pa_low = pressure_altitude_ft(5000.0, altimeter_inhg=29.42, exact_barometric=True)
     assert pa_low > 5000.0
@@ -51,7 +53,7 @@ def test_unit_conversions():
     assert pytest.approx(celsius_to_fahrenheit(0.0), abs=1e-4) == 32.0
     assert pytest.approx(celsius_to_fahrenheit(100.0), abs=1e-4) == 212.0
     assert pytest.approx(fahrenheit_to_celsius(32.0), abs=1e-4) == 0.0
-    
+
     # Jet-A fuel volume to weight
     kg_100_gal = gallons_to_kg(100.0, oat_c=15.0)
     # 100 gal = 378.54 L * 0.804 kg/L = 304.3 kg

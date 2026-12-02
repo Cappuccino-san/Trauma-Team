@@ -5,19 +5,21 @@ Equipped with twin Safran Arriel 2E turboshaft engines and dual FADEC.
 """
 
 from __future__ import annotations
+
 from traumateam.models.rfm import (
-    RFMAirframeSpec,
-    StationArm,
-    FuelSystemSpec,
-    VariableFuelArmPoint,
     CGEnvelopePoint,
-    RFMPerformanceGrid,
+    FuelSystemSpec,
+    RFMAirframeSpec,
     RFMCruiseGrid,
+    RFMPerformanceGrid,
+    StationArm,
+    VariableFuelArmPoint,
 )
+
 
 def get_h145_rfm_spec() -> RFMAirframeSpec:
     """Builds the authentic Airbus H145 / BK117 D-2 RFM engineering dataset."""
-    
+
     # 1. Modular Stations
     stations = {
         "PILOT_RH": StationArm(
@@ -191,7 +193,7 @@ def get_h145_rfm_spec() -> RFMAirframeSpec:
     # 5. Cruise Performance 3D Grids (PA x OAT x GW)
     # GW grid: 2500, 3100, 3700 kg
     gw_grid = [2500.0, 3100.0, 3700.0]
-    
+
     # Generate realistic TAS and Fuel Flow grids
     # Baseline cruise at SL, 15C: TAS ~132 kts, Fuel Flow ~235 kg/hr
     tas_3d = []

@@ -1,8 +1,11 @@
 """Pydantic & Dataclass Schemas for Rotorcraft Flight Manual (RFM) Performance Tables."""
 
 from __future__ import annotations
-from typing import Dict, List, Optional, Sequence
+
+from collections.abc import Sequence
+
 from pydantic import BaseModel, Field
+
 
 class StationArm(BaseModel):
     station_id: str
@@ -11,7 +14,7 @@ class StationArm(BaseModel):
     arm_lat_mm: float
     max_capacity_kg: float = 500.0
     is_fuel: bool = False
-    description: Optional[str] = None
+    description: str | None = None
 
 class VariableFuelArmPoint(BaseModel):
     fuel_kg: float
@@ -20,9 +23,9 @@ class VariableFuelArmPoint(BaseModel):
 
 class FuelSystemSpec(BaseModel):
     usable_fuel_capacity_kg: float
-    aux_usable_fuel_capacity_kg: Optional[float] = None
+    aux_usable_fuel_capacity_kg: float | None = None
     unusable_fuel_kg: float
-    tank_arms: List[VariableFuelArmPoint] = Field(
+    tank_arms: list[VariableFuelArmPoint] = Field(
         default_factory=list,
         description="Non-linear fuel arm schedule if center of gravity shifts with fuel level"
     )
@@ -48,11 +51,11 @@ class RFMPerformanceGrid(BaseModel):
     weight_table_kg: Sequence[Sequence[float]] # 2D array [len(pa), len(oat)]
 
 class RFMCruiseGrid(BaseModel):
-    pa_grid_ft: List[float]
-    oat_grid_c: List[float]
-    gw_grid_kg: List[float]
-    tas_table_kts: List[List[List[float]]]       # 3D array [len(pa), len(oat), len(gw)]
-    fuel_flow_kg_hr: List[List[List[float]]]     # 3D array [len(pa), len(oat), len(gw)]
+    pa_grid_ft: list[float]
+    oat_grid_c: list[float]
+    gw_grid_kg: list[float]
+    tas_table_kts: list[list[list[float]]]       # 3D array [len(pa), len(oat), len(gw)]
+    fuel_flow_kg_hr: list[list[list[float]]]     # 3D array [len(pa), len(oat), len(gw)]
 
 class RFMAirframeSpec(BaseModel):
     model_name: str
@@ -64,8 +67,8 @@ class RFMAirframeSpec(BaseModel):
     mtow_kg: float
     min_flight_weight_kg: float
     fuel_system: FuelSystemSpec
-    stations: Dict[str, StationArm]
-    cg_envelope: List[CGEnvelopePoint]
+    stations: dict[str, StationArm]
+    cg_envelope: list[CGEnvelopePoint]
     ige_hover_grid: RFMPerformanceGrid
     oge_hover_grid: RFMPerformanceGrid
     oei_cat_a_grid: RFMPerformanceGrid

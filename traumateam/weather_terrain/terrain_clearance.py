@@ -1,10 +1,12 @@
 """USGS DEM Elevation & FAA Obstacle Corridor Clearance Engine."""
 
 from __future__ import annotations
+
 from dataclasses import dataclass
-from typing import Optional
+
 from traumateam.models.mission import Waypoint
-from traumateam.models.verdict import LimitingFactor, DispatchVerdict
+from traumateam.models.verdict import DispatchVerdict, LimitingFactor
+
 
 @dataclass(frozen=True)
 class TerrainClearanceReport:
@@ -24,11 +26,11 @@ def evaluate_terrain_and_obstacles(
     planned_cruise_alt_msl_ft: float,
     is_day: bool,
     is_mountainous: bool,
-    max_terrain_along_leg_ft: Optional[float] = None,
-    max_obstacle_along_leg_ft: Optional[float] = None
+    max_terrain_along_leg_ft: float | None = None,
+    max_obstacle_along_leg_ft: float | None = None
 ) -> TerrainClearanceReport:
     """Evaluates en-route terrain and obstacle clearance against 14 CFR § 135.203 and § 135.615."""
-    
+
     # Highest obstacle/terrain elevation (MSL) across origin, destination, and en-route segment
     origin_obstacle_msl = origin.elevation_ft + origin.obstacle_height_ft
     dest_obstacle_msl = destination.elevation_ft + destination.obstacle_height_ft

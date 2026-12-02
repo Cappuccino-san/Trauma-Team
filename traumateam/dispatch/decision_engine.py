@@ -1,22 +1,23 @@
 """TraumaTeam High-Level Dispatch Feasibility Engine & Decision Interface."""
 
 from __future__ import annotations
-from typing import Dict, List
+
+from traumateam.models.mission import LegSpec, LegType, MissionProfile, PayloadItem, Waypoint
 from traumateam.models.rfm import RFMAirframeSpec
-from traumateam.models.mission import MissionProfile, LegSpec, LegType, PayloadItem, Waypoint
-from traumateam.models.weather import CorridorWeather
 from traumateam.models.verdict import DispatchEvaluation
-from traumateam.performance.airframes.h145 import get_h145_rfm_spec
+from traumateam.models.weather import CorridorWeather
 from traumateam.performance.airframes.bell429 import get_bell429_rfm_spec
 from traumateam.performance.airframes.ec135p2plus import get_ec135p2plus_rfm_spec
+from traumateam.performance.airframes.h145 import get_h145_rfm_spec
 from traumateam.simulation.mission_integrator import MissionSimulationIntegrator
+
 
 class TraumaTeamDispatchEngine:
     """The core deterministic dispatch feasibility engine for Helicopter Emergency Medical Services (HEMS)."""
 
     def __init__(self):
         ec135 = get_ec135p2plus_rfm_spec()
-        self._fleet: Dict[str, RFMAirframeSpec] = {
+        self._fleet: dict[str, RFMAirframeSpec] = {
             "H145": get_h145_rfm_spec(),
             "BK117-D2": get_h145_rfm_spec(),
             "BELL429": get_bell429_rfm_spec(),
@@ -42,7 +43,7 @@ class TraumaTeamDispatchEngine:
         scene_waypoint: Waypoint,
         hospital_waypoint: Waypoint,
         initial_fuel_kg: float,
-        flight_crew_weights: Dict[str, float], # e.g. {"PILOT_RH": 85, "COPILOT_LH": 85, "CREW_ATTENDANT_AFT_LH": 80, "CREW_ATTENDANT_AFT_RH": 85}
+        flight_crew_weights: dict[str, float], # e.g. {"PILOT_RH": 85, "COPILOT_LH": 85, "CREW_ATTENDANT_AFT_LH": 80, "CREW_ATTENDANT_AFT_RH": 85}
         patient_weight_kg: float = 80.0,
         medical_gear_weight_kg: float = 60.0,
         aft_cargo_weight_kg: float = 35.0,
@@ -64,7 +65,7 @@ class TraumaTeamDispatchEngine:
         Leg 6: Base Shutdown
         """
         target_spec = self._fleet.get(airframe_id.upper(), self._fleet["H145"])
-        payloads: List[PayloadItem] = []
+        payloads: list[PayloadItem] = []
 
         station_aliases = {
             "CREW_ATTENDANT_AFT_LH": "CREW_ATTENDANT_LH",

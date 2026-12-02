@@ -5,11 +5,14 @@ Calculates IGE/OGE hover ceilings, OEI Category A helipad capabilities, and phas
 """
 
 from __future__ import annotations
+
 import numpy as np
 from scipy.interpolate import RegularGridInterpolator
+
 from traumateam.models.rfm import (
     RFMAirframeSpec,
 )
+
 
 class RFMPerformanceEngine:
     def __init__(self, airframe: RFMAirframeSpec):

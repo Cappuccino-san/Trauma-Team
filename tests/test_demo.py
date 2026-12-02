@@ -9,7 +9,9 @@ Verifies:
 """
 
 import json
+
 import pytest
+
 from demo_dispatch import execute_scenario, get_scenario_suite, main
 from traumateam.models.verdict import DispatchVerdict, LimitingFactor
 

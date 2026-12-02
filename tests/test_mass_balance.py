@@ -1,10 +1,12 @@
 """Tests for Mass, Balance, and Certified Envelope Limits."""
 
 import pytest
-from traumateam.performance.airframes.h145 import get_h145_rfm_spec
-from traumateam.performance.mass_balance import compute_mass_and_balance
+
 from traumateam.models.mission import PayloadItem
 from traumateam.models.verdict import LimitingFactor
+from traumateam.performance.airframes.h145 import get_h145_rfm_spec
+from traumateam.performance.mass_balance import compute_mass_and_balance
+
 
 def test_mass_balance_hand_calculation_accuracy():
     """Validates that computed CG matches analytical static moment summation to within 0.01%."""

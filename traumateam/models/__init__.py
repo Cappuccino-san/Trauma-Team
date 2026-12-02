@@ -1,36 +1,36 @@
 """TraumaTeam Models Package."""
 
-from traumateam.models.rfm import (
-    StationArm,
-    FuelSystemSpec,
-    VariableFuelArmPoint,
-    CGEnvelopePoint,
-    RFMPerformanceGrid,
-    RFMCruiseGrid,
-    RFMAirframeSpec,
-)
 from traumateam.models.mission import (
+    LegSpec,
     LegType,
+    MissionProfile,
     PayloadItem,
     Waypoint,
-    LegSpec,
-    MissionProfile,
+)
+from traumateam.models.rfm import (
+    CGEnvelopePoint,
+    FuelSystemSpec,
+    RFMAirframeSpec,
+    RFMCruiseGrid,
+    RFMPerformanceGrid,
+    StationArm,
+    VariableFuelArmPoint,
+)
+from traumateam.models.verdict import (
+    ComplianceMetric,
+    DispatchEvaluation,
+    DispatchVerdict,
+    LimitingFactor,
+    MissionLegReport,
 )
 from traumateam.models.weather import (
+    CorridorWeather,
     FlightRuleCategory,
     HazardSeverity,
     HazardType,
     METARObservation,
-    WindsAloftLayer,
     WeatherHazardAdvisory,
-    CorridorWeather,
-)
-from traumateam.models.verdict import (
-    DispatchVerdict,
-    LimitingFactor,
-    ComplianceMetric,
-    MissionLegReport,
-    DispatchEvaluation,
+    WindsAloftLayer,
 )
 
 __all__ = [

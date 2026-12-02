@@ -5,15 +5,17 @@ Twin Pratt & Whitney Canada PW207D1 engines.
 """
 
 from __future__ import annotations
+
 from traumateam.models.rfm import (
-    RFMAirframeSpec,
-    StationArm,
-    FuelSystemSpec,
-    VariableFuelArmPoint,
     CGEnvelopePoint,
-    RFMPerformanceGrid,
+    FuelSystemSpec,
+    RFMAirframeSpec,
     RFMCruiseGrid,
+    RFMPerformanceGrid,
+    StationArm,
+    VariableFuelArmPoint,
 )
+
 
 def get_bell429_rfm_spec() -> RFMAirframeSpec:
     """Builds Bell 429 RFM engineering dataset."""

@@ -21,6 +21,20 @@ func ABIVersion() (uint32, error) {
 	return uint32(v), nil
 }
 
+// cHeaderStructSizes returns the exact C compiler `sizeof(...)` for every FFI struct in `traumateam_rfm.h`.
+// Kept inside a non-test cgo file because Go disallows `import "C"` in `*_test.go` files.
+func cHeaderStructSizes() map[string]uintptr {
+	return map[string]uintptr{
+		"FfiPayloadItem":                uintptr(C.sizeof_FfiPayloadItem),
+		"FfiWeatherMissionInput":        uintptr(C.sizeof_FfiWeatherMissionInput),
+		"FfiMassBalanceResult":          uintptr(C.sizeof_FfiMassBalanceResult),
+		"FfiPerformanceKinematicResult": uintptr(C.sizeof_FfiPerformanceKinematicResult),
+		"FfiHemsMissionInput":           uintptr(C.sizeof_FfiHemsMissionInput),
+		"FfiHemsPhaseCg":                uintptr(C.sizeof_FfiHemsPhaseCg),
+		"FfiHemsMissionResult":          uintptr(C.sizeof_FfiHemsMissionResult),
+	}
+}
+
 // ComputeAtmosphere invokes `traumateam_compute_atmosphere_ffi` via cgo to calculate
 // exact ICAO barometric pressure altitude (ft) and thermodynamic density altitude (ft).
 func ComputeAtmosphere(elevationFt, altimeterInHg, oatCelsius float64) (paFt float64, daFt float64, err error) {

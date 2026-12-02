@@ -1,6 +1,7 @@
 """Automated test suite verifying the TraumaTeam CLI interface and entry points."""
 
 import pytest
+
 from traumateam.cli import main
 
 

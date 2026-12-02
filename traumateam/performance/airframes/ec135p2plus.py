@@ -6,14 +6,15 @@ Twin Pratt & Whitney Canada PW206B2 engines, 14 CFR Part 27 Category A, 2,910 kg
 """
 
 from __future__ import annotations
+
 from traumateam.models.rfm import (
-    RFMAirframeSpec,
-    StationArm,
-    FuelSystemSpec,
-    VariableFuelArmPoint,
     CGEnvelopePoint,
-    RFMPerformanceGrid,
+    FuelSystemSpec,
+    RFMAirframeSpec,
     RFMCruiseGrid,
+    RFMPerformanceGrid,
+    StationArm,
+    VariableFuelArmPoint,
 )
 
 EC135_P2PLUS_STD_USABLE_FUEL_GAL = 179.9

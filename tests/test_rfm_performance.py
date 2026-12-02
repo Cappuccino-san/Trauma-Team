@@ -1,9 +1,11 @@
 """Tests for RFM Performance Tables Interpolation Accuracy."""
 
 import pytest
-from traumateam.performance.airframes.h145 import get_h145_rfm_spec
+
 from traumateam.performance.airframes.bell429 import get_bell429_rfm_spec
+from traumateam.performance.airframes.h145 import get_h145_rfm_spec
 from traumateam.performance.rfm_engine import RFMPerformanceEngine
+
 
 def test_h145_rfm_exact_grid_points():
     """Validates that interpolation at exact RFM grid points reproduces manual chart values with 0% error."""
@@ -58,6 +60,7 @@ def test_python_parity_against_rust_golden_vectors():
     """Locks Python atmosphere, mass/CG, and RFM tables to Rust tests/fixtures/rfm_golden_vectors.json within ±0.1%."""
     import json
     from pathlib import Path
+
     from traumateam.core.atmosphere import density_altitude_ft, pressure_altitude_ft
     from traumateam.models.mission import PayloadItem
     from traumateam.performance.airframes.ec135p2plus import get_ec135p2plus_rfm_spec

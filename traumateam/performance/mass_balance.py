@@ -5,17 +5,19 @@ fuel depletion curves, modular medical gear, and crew/patient reconfigurations.
 """
 
 from __future__ import annotations
+
 from dataclasses import dataclass
-from typing import List, Tuple
+
 import numpy as np
 
-from traumateam.models.rfm import (
-    RFMAirframeSpec,
-    FuelSystemSpec,
-    CGEnvelopePoint,
-)
 from traumateam.models.mission import PayloadItem
+from traumateam.models.rfm import (
+    CGEnvelopePoint,
+    FuelSystemSpec,
+    RFMAirframeSpec,
+)
 from traumateam.models.verdict import LimitingFactor
+
 
 @dataclass(frozen=True)
 class MassBalanceSnapshot:
@@ -37,7 +39,7 @@ class MassBalanceSnapshot:
     limiting_factor: LimitingFactor
     detail_message: str
 
-def get_fuel_arm(fuel_kg: float, fuel_system: FuelSystemSpec) -> Tuple[float, float]:
+def get_fuel_arm(fuel_kg: float, fuel_system: FuelSystemSpec) -> tuple[float, float]:
     """Calculates longitudinal and lateral arms for fuel based on current quantity.
     
     If the airframe specifies a non-linear schedule (e.g. forward/aft tank depletion sequence),
@@ -65,8 +67,8 @@ def get_fuel_arm(fuel_kg: float, fuel_system: FuelSystemSpec) -> Tuple[float, fl
 
 def get_cg_limits_at_weight(
     weight_kg: float,
-    envelope: List[CGEnvelopePoint]
-) -> Tuple[float, float, float, float]:
+    envelope: list[CGEnvelopePoint]
+) -> tuple[float, float, float, float]:
     """Interpolates CG envelope boundary limits at a specific gross weight.
     
     Returns (fwd_limit_mm, aft_limit_mm, left_limit_mm, right_limit_mm).
@@ -88,7 +90,7 @@ def get_cg_limits_at_weight(
 def compute_mass_and_balance(
     airframe: RFMAirframeSpec,
     fuel_kg: float,
-    active_payloads: List[PayloadItem]
+    active_payloads: list[PayloadItem]
 ) -> MassBalanceSnapshot:
     """Computes exact Gross Weight, Longitudinal CG, and Lateral CG,
     verifying compliance against certified RFM envelope limits.
@@ -113,7 +115,7 @@ def compute_mass_and_balance(
         station = airframe.stations.get(item.station_id)
         if station is None:
             raise KeyError(f"Station ID '{item.station_id}' for payload '{item.name}' not found on airframe {airframe.model_name}")
-        
+
         weight = item.weight_kg
         total_gw += weight
         m_long += weight * station.arm_long_mm
@@ -152,7 +154,7 @@ def compute_mass_and_balance(
     elif total_gw < airframe.min_flight_weight_kg:
         limiting_factor = LimitingFactor.MIN_WEIGHT_VIOLATION
         msg_parts.append(f"Gross weight ({total_gw:.1f} kg) below certified minimum ({airframe.min_flight_weight_kg:.1f} kg).")
-    
+
     if not long_ok:
         if fwd_margin < 0:
             limiting_factor = LimitingFactor.LONGITUDINAL_CG_FORWARD_EXCEEDED

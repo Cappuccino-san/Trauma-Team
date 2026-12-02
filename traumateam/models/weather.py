@@ -1,9 +1,11 @@
 """Aviation Weather, Atmospheric Observations, and Corridor Hazards Models."""
 
 from __future__ import annotations
+
 from enum import Enum
-from typing import List, Optional
+
 from pydantic import BaseModel, Field
+
 
 class FlightRuleCategory(str, Enum):
     VFR = "VFR"
@@ -55,7 +57,7 @@ class WeatherHazardAdvisory(BaseModel):
 
 class CorridorWeather(BaseModel):
     departure_metar: METARObservation
-    destination_metar: Optional[METARObservation] = None
-    intermediate_metars: List[METARObservation] = Field(default_factory=list)
-    winds_aloft_profile: List[WindsAloftLayer] = Field(default_factory=list)
-    active_hazards: List[WeatherHazardAdvisory] = Field(default_factory=list)
+    destination_metar: METARObservation | None = None
+    intermediate_metars: list[METARObservation] = Field(default_factory=list)
+    winds_aloft_profile: list[WindsAloftLayer] = Field(default_factory=list)
+    active_hazards: list[WeatherHazardAdvisory] = Field(default_factory=list)
