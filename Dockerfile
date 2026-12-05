@@ -6,7 +6,7 @@
 # ------------------------------------------------------------------------------
 # Stage 1: Rust Physics & RFM Core (cdylib)
 # ------------------------------------------------------------------------------
-FROM rust:1.85-bookworm AS rust-builder
+FROM rust:1.99-bookworm AS rust-builder
 WORKDIR /usr/src/traumateam
 
 COPY crates/traumateam_rfm ./crates/traumateam_rfm
