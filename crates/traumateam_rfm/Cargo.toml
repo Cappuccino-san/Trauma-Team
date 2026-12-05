@@ -17,4 +17,4 @@ default = []
 serde = ["dep:serde"]
 
 [dev-dependencies]
-approx = "0.5"
+approx = "0.7"
