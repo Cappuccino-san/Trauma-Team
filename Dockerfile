@@ -38,7 +38,7 @@ RUN go build -ldflags="-s -w" -o /usr/local/bin/gateway-service main.go
 # ------------------------------------------------------------------------------
 # Stage 3: Svelte Edge UI Builder (Vite static build)
 # ------------------------------------------------------------------------------
-FROM node:22-alpine AS frontend-builder
+FROM node:25-alpine AS frontend-builder
 WORKDIR /usr/src/traumateam/frontend
 
 COPY frontend/package.json frontend/package-lock.json ./
