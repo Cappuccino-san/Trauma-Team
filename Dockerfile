@@ -17,7 +17,7 @@ RUN cargo build --release
 # ------------------------------------------------------------------------------
 # Stage 2: Go Telemetry & Compliance Gateway (cgo)
 # ------------------------------------------------------------------------------
-FROM golang:1.24-bookworm AS go-builder
+FROM golang:1.27-bookworm AS go-builder
 WORKDIR /usr/src/traumateam
 
 RUN apt-get update && apt-get install -y --no-install-recommends build-essential && rm -rf /var/lib/apt/lists/*
